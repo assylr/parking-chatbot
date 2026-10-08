@@ -30,8 +30,8 @@ Course project, also a CV piece. Full requirements: `tech-spec.md` (local only, 
 ## Roadmap
 
 Stage 1 — RAG chatbot
-- [ ] M0 Setup: dependencies, `.env`, first commit
-- [ ] M1 Terminal chat loop calling the LLM (no RAG)
+- [x] M0 Setup: dependencies, `.env`, first commit
+- [x] M1 Terminal chat loop calling the LLM (no RAG)
 - [ ] M2 RAG over static docs stored in the vector DB
 - [ ] M3 Dynamic data in SQL, exposed to the LLM as tools
 - [ ] M4 Reservation collection: name, surname, car number, reservation period
