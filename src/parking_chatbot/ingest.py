@@ -2,10 +2,9 @@ from dotenv import load_dotenv
 from langchain_core.documents import Document
 from langchain_text_splitters import MarkdownHeaderTextSplitter
 
-from parking_chatbot.config import DOCS_DIR
+from parking_chatbot.config import ACCESS_LEVELS, DOCS_DIR
 from parking_chatbot.vectorstore import get_vector_store
 
-ACCESS_LEVELS = ["public", "internal"]
 HEADERS_TO_SPLIT_ON = [("#", "h1"), ("##", "h2")]
 
 markdown_splitter = MarkdownHeaderTextSplitter(HEADERS_TO_SPLIT_ON)
