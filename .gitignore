@@ -12,3 +12,4 @@ wheels/
 tech-spec.md
 
 .env
+*.db
