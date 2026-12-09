@@ -18,6 +18,7 @@ from parking_chatbot.database import (
     get_operating_hours,
     get_pricing,
 )
+from parking_chatbot.guardrails import redact_output
 from parking_chatbot.reservations import submit_reservation
 from parking_chatbot.retrieval import search_parking_docs
 
@@ -30,7 +31,7 @@ Guidelines:
   - Use `get_pricing` for parking rates (hourly or daily prices).
   - Use `get_operating_hours` for opening and closing times.
   - Use `check_availability` for current free/available parking spaces.
-  - Use `search_parking_docs` for static information (location, directions, facilities, rules, vehicle limits, booking process, payment methods, entry/exit, cancellations, FAQs).
+  - Use `search_parking_docs` for static information (location, directions, facilities, rules, vehicle limits, booking process, payment methods, entry/exit, cancellations, emergencies/night assistance, lost property, FAQs).
   - Use `submit_reservation` to submit a customer's parking reservation request.
 - Reservation collection flow:
   - To book a space, collect all 4 required fields from the customer:
@@ -89,7 +90,10 @@ def run_turn(
         history.append(response)
 
         if not response.tool_calls:
-            return str(response.content)
+            safe_reply = redact_output(str(response.content))
+            if safe_reply != str(response.content):
+                history[-1] = AIMessage(content=safe_reply)
+            return safe_reply
 
         for call in response.tool_calls:
             name = call["name"]

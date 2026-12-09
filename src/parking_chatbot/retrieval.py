@@ -5,6 +5,7 @@ from langchain_core.documents import Document
 from langchain_core.tools import tool
 
 from parking_chatbot.config import ACCESS_LEVELS, RETRIEVAL_K
+from parking_chatbot.guardrails import redact_rag_context
 from parking_chatbot.vectorstore import get_vector_store
 
 
@@ -30,13 +31,17 @@ def search_parking_docs(query: str) -> str:
 
     Use this tool for questions about the car park location, directions,
     facilities, parking rules, vehicle restrictions, booking process,
-    payment methods, entry/exit, cancellations, or FAQs.
+    payment methods, entry/exit, cancellations, emergencies, night assistance,
+    lost property, or FAQs.
     """
     docs = retrieve(query, access="public")
     if not docs:
         return "No relevant documents found."
 
-    blocks = [f"[{doc.metadata['source']}]\n{doc.page_content}" for doc, _ in docs]
+    blocks = [
+        f"[{doc.metadata['source']}]\n{redact_rag_context(doc.page_content)}"
+        for doc, _ in docs
+    ]
     return "\n\n---\n\n".join(blocks)
 
 

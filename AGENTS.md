@@ -14,7 +14,7 @@ Course project, also a CV piece. Full requirements: `tech-spec.md` (local only, 
 - Chunking: split markdown on headings
 - SQL DB (dynamic data: prices, hours, availability): SQLite (`data/parking.db`)
 - Admin channel (Stage 2): TBD — Telegram bot or REST API
-- PII guardrails: TBD — Microsoft Presidio suggested
+- PII guardrails: Microsoft Presidio (`presidio-analyzer` + `presidio-anonymizer`) with spaCy `en_core_web_sm` + custom recognizers
 
 ## Commands
 
@@ -37,7 +37,7 @@ Stage 1 — RAG chatbot
 - [x] M2 RAG over static docs stored in the vector DB
 - [x] M3 Dynamic data in SQL, exposed to the LLM as tools
 - [x] M4 Reservation collection: name, surname, car number, reservation period
-- [ ] M5 PII guardrails + evaluation report (Recall@K, Precision, latency)
+- [x] M5 PII guardrails + evaluation report (Recall@K, Precision, latency)
 
 Stage 2 — Human-in-the-loop
 - [ ] M6 Admin agent: send reservation request, receive approve/reject
@@ -65,6 +65,7 @@ Record each architectural decision with a one-line "why".
 - **RAG pattern: tool-calling (`search_parking_docs`)** — LLM skips retrieval on greetings/off-topic queries, hardcodes `access="public"` inside the tool so prompt injection cannot request internal docs, and lets M3 SQL tools plug into the same loop.
 - **Dynamic data: SQLite + predefined parameterized tools** — prices, opening hours, and live availability change frequently and need exact lookups rather than vector similarity; predefined read-only tools (`get_pricing`, `get_operating_hours`, `check_availability`) avoid SQL injection and schema hallucinations compared to raw Text-to-SQL.
 - **Reservation collection: Pydantic validation + `submit_reservation` tool + SQLite persistence** — enforces SkyPark booking rules (non-empty names, normalized plate, 1h–14d duration, ≤60d ahead) in code rather than relying solely on prompt compliance; stores `pending` bookings in SQLite (never Milvus) ready for Stage 2 admin approval.
+- **PII guardrails: two-stage Presidio + spaCy `en_core_web_sm` filter** — scrubs `PERSON`, `EMAIL_ADDRESS`, `PHONE_NUMBER`, and financial PII from retrieved RAG chunks before the LLM sees them (catching the planted `faq.md` leak), plus a final output safety net on contact/financial PII so customer names in reservation confirmations are preserved; replaces Presidio's default `EmailRecognizer` with an offline regex recognizer to avoid runtime `tldextract` HTTP calls.
 
 ## Layout (planned)
 

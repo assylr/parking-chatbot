@@ -51,3 +51,20 @@ def test_search_parking_docs_handles_empty_results(monkeypatch) -> None:
     output = retrieval.search_parking_docs.invoke({"query": "anything"})
 
     assert output == "No relevant documents found."
+
+
+def test_search_parking_docs_redacts_pii_before_returning(monkeypatch) -> None:
+    leaked_doc = Document(
+        page_content="Call Daniel Kowalski on +1 555-0198 or daniel.kowalski.home@mailbox.example.",
+        metadata={"source": "public/faq.md"},
+    )
+    monkeypatch.setattr(retrieval, "retrieve", MagicMock(return_value=[(leaked_doc, 0.5)]))
+
+    output = retrieval.search_parking_docs.invoke({"query": "night contact"})
+
+    assert "Daniel Kowalski" not in output
+    assert "555-0198" not in output
+    assert "daniel.kowalski.home@mailbox.example" not in output
+    assert "[REDACTED_PERSON]" in output
+    assert "[REDACTED_PHONE]" in output
+    assert "[REDACTED_EMAIL]" in output

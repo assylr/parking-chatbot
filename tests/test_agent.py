@@ -88,3 +88,15 @@ def test_run_turn_respects_max_tool_rounds() -> None:
     assert "rephrasing" in reply.lower()
     assert "Result for: loop" not in reply
     assert len(llm.calls) == 2
+
+
+def test_run_turn_redacts_contact_pii_in_final_reply() -> None:
+    llm = FakeLLM([AIMessage(content="Call +1 555-0198 or email leak@mailbox.example.")])
+    history = create_history()
+
+    reply = run_turn(history, "Who can I call?", llm, tools=[dummy_search])
+
+    assert "555-0198" not in reply
+    assert "leak@mailbox.example" not in reply
+    assert "[REDACTED_PHONE]" in reply
+    assert "[REDACTED_EMAIL]" in reply
