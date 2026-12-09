@@ -36,7 +36,7 @@ Stage 1 — RAG chatbot
 - [x] M1 Terminal chat loop calling the LLM (no RAG)
 - [x] M2 RAG over static docs stored in the vector DB
 - [x] M3 Dynamic data in SQL, exposed to the LLM as tools
-- [ ] M4 Reservation collection: name, surname, car number, reservation period
+- [x] M4 Reservation collection: name, surname, car number, reservation period
 - [ ] M5 PII guardrails + evaluation report (Recall@K, Precision, latency)
 
 Stage 2 — Human-in-the-loop
@@ -64,6 +64,7 @@ Record each architectural decision with a one-line "why".
 - **Layout: flat modules first, packages only when a module grows.** Shared `config.py` + `vectorstore.py` so ingestion and retrieval can't drift apart (e.g. different embedding models). Agent logic separate from terminal I/O.
 - **RAG pattern: tool-calling (`search_parking_docs`)** — LLM skips retrieval on greetings/off-topic queries, hardcodes `access="public"` inside the tool so prompt injection cannot request internal docs, and lets M3 SQL tools plug into the same loop.
 - **Dynamic data: SQLite + predefined parameterized tools** — prices, opening hours, and live availability change frequently and need exact lookups rather than vector similarity; predefined read-only tools (`get_pricing`, `get_operating_hours`, `check_availability`) avoid SQL injection and schema hallucinations compared to raw Text-to-SQL.
+- **Reservation collection: Pydantic validation + `submit_reservation` tool + SQLite persistence** — enforces SkyPark booking rules (non-empty names, normalized plate, 1h–14d duration, ≤60d ahead) in code rather than relying solely on prompt compliance; stores `pending` bookings in SQLite (never Milvus) ready for Stage 2 admin approval.
 
 ## Layout (planned)
 

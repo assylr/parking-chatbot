@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import (
     AIMessage,
@@ -16,6 +18,7 @@ from parking_chatbot.database import (
     get_operating_hours,
     get_pricing,
 )
+from parking_chatbot.reservations import submit_reservation
 from parking_chatbot.retrieval import search_parking_docs
 
 SYSTEM_PROMPT = """\
@@ -28,6 +31,18 @@ Guidelines:
   - Use `get_operating_hours` for opening and closing times.
   - Use `check_availability` for current free/available parking spaces.
   - Use `search_parking_docs` for static information (location, directions, facilities, rules, vehicle limits, booking process, payment methods, entry/exit, cancellations, FAQs).
+  - Use `submit_reservation` to submit a customer's parking reservation request.
+- Reservation collection flow:
+  - To book a space, collect all 4 required fields from the customer:
+    1. First name
+    2. Surname
+    3. Car registration number (licence plate)
+    4. Reservation period (start date & time and end date & time)
+  - Optionally ask if they need a special space type (standard, accessible, EV, motorcycle, family) if relevant; default to 'standard'.
+  - Never invent or assume missing customer details. If anything is missing or ambiguous, ask concisely for just the missing details.
+  - Convert relative dates like "tomorrow 10am" into explicit 'YYYY-MM-DD HH:MM' timestamps using the current date/time provided below.
+  - Once you have all required fields, briefly summarize them and ask the customer to confirm before calling `submit_reservation` (unless they already explicitly confirmed all details).
+  - After submitting, clearly tell the customer their reference ID and that the reservation is pending administrator approval.
 - Base your answers strictly on tool results. Never guess or make up information not returned by your tools; if a tool doesn't have the answer, say so clearly.
 - Politely decline off-topic questions (e.g., weather, nearby restaurants, general trivia) and explain that you can only help with SkyPark Central parking.
 """
@@ -37,12 +52,15 @@ TOOLS: list[BaseTool] = [
     get_pricing,
     get_operating_hours,
     check_availability,
+    submit_reservation,
 ]
 
 
-def create_history() -> list[BaseMessage]:
-    """Start a new conversation history with the system prompt."""
-    return [SystemMessage(content=SYSTEM_PROMPT)]
+def create_history(now: datetime | None = None) -> list[BaseMessage]:
+    """Start a new conversation history with the system prompt and current time."""
+    current = (now or datetime.now(tz=UTC)).strftime("%Y-%m-%d %H:%M UTC (%A)")
+    prompt = f"{SYSTEM_PROMPT}\nCurrent date and time: {current}\n"
+    return [SystemMessage(content=prompt)]
 
 
 def build_llm(tools: list[BaseTool] = TOOLS) -> Runnable[LanguageModelInput, AIMessage]:
