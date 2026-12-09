@@ -7,3 +7,7 @@ EMBEDDING_MODEL = "text-embedding-3-small"
 MILVUS_URI = str(PROJECT_ROOT / "data" / "milvus.db")
 MILVUS_COLLECTION = "parking_docs"
 RETRIEVAL_K = 3
+
+CHAT_MODEL = "gpt-4o-mini"
+CHAT_TEMPERATURE = 0.2
+MAX_TOOL_ROUNDS = 5

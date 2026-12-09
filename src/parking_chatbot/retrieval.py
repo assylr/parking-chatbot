@@ -2,6 +2,7 @@ import sys
 
 from dotenv import load_dotenv
 from langchain_core.documents import Document
+from langchain_core.tools import tool
 
 from parking_chatbot.config import ACCESS_LEVELS, RETRIEVAL_K
 from parking_chatbot.vectorstore import get_vector_store
@@ -21,6 +22,22 @@ def retrieve(
     return vector_store.similarity_search_with_score(
         query, k=k, expr=f'access == "{access}"'
     )
+
+
+@tool
+def search_parking_docs(query: str) -> str:
+    """Search the public parking knowledge base for static information.
+
+    Use this tool for questions about the car park location, directions,
+    facilities, parking rules, vehicle restrictions, booking process,
+    payment methods, entry/exit, cancellations, or FAQs.
+    """
+    docs = retrieve(query, access="public")
+    if not docs:
+        return "No relevant documents found."
+
+    blocks = [f"[{doc.metadata['source']}]\n{doc.page_content}" for doc, _ in docs]
+    return "\n\n---\n\n".join(blocks)
 
 
 def main() -> None:

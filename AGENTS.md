@@ -21,7 +21,7 @@ Course project, also a CV piece. Full requirements: `tech-spec.md` (local only, 
 - `uv sync` — install dependencies
 - `uv add <pkg>` / `uv add --dev <pkg>` — add a dependency
 - `uv run parking-chatbot` — run the app
-- `uv run pytest` — run tests (not set up yet)
+- `uv run pytest` — run tests
 
 ## Conventions
 
@@ -34,7 +34,7 @@ Course project, also a CV piece. Full requirements: `tech-spec.md` (local only, 
 Stage 1 — RAG chatbot
 - [x] M0 Setup: dependencies, `.env`, first commit
 - [x] M1 Terminal chat loop calling the LLM (no RAG)
-- [ ] M2 RAG over static docs stored in the vector DB
+- [x] M2 RAG over static docs stored in the vector DB
 - [ ] M3 Dynamic data in SQL, exposed to the LLM as tools
 - [ ] M4 Reservation collection: name, surname, car number, reservation period
 - [ ] M5 PII guardrails + evaluation report (Recall@K, Precision, latency)
@@ -62,6 +62,7 @@ Record each architectural decision with a one-line "why".
 - **Sensitive data: layered defence** — (1) ingest only what's needed, (2) tag chunks with `access` (`public`/`internal`, from folder) and filter at retrieval — customer agent sees `public` only, admin agent (Stage 2) may see `internal`, (3) Presidio output filter for PII that slipped into public docs. Customer PII (bookings) never goes into the vector DB.
 - **Planted leak (intentional, do not "fix")**: `data/docs/public/faq.md` contains the night manager's personal phone/email. Layer 2 can't catch it; layer 3 must. Used to demo guardrails in M5.
 - **Layout: flat modules first, packages only when a module grows.** Shared `config.py` + `vectorstore.py` so ingestion and retrieval can't drift apart (e.g. different embedding models). Agent logic separate from terminal I/O.
+- **RAG pattern: tool-calling (`search_parking_docs`)** — LLM skips retrieval on greetings/off-topic queries, hardcodes `access="public"` inside the tool so prompt injection cannot request internal docs, and lets M3 SQL tools plug into the same loop.
 
 ## Layout (planned)
 
