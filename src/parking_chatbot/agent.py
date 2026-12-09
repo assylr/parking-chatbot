@@ -11,6 +11,11 @@ from langchain_core.tools import BaseTool
 from langchain_openai import ChatOpenAI
 
 from parking_chatbot.config import CHAT_MODEL, CHAT_TEMPERATURE, MAX_TOOL_ROUNDS
+from parking_chatbot.database import (
+    check_availability,
+    get_operating_hours,
+    get_pricing,
+)
 from parking_chatbot.retrieval import search_parking_docs
 
 SYSTEM_PROMPT = """\
@@ -18,12 +23,21 @@ You are a friendly, concise customer support assistant for SkyPark Central car p
 
 Guidelines:
 - Respond naturally to brief greetings or thanks without calling tools unnecessarily.
-- For any factual question about SkyPark Central (location, facilities, rules, vehicle limits, booking process, payment, entry/exit, cancellations, FAQs), call `search_parking_docs` first and base your answer strictly on the returned documents.
-- Never guess or make up information that is not in the retrieved documents (for example, prices, opening hours, or live space availability). If the documents do not contain the answer, clearly say you don't have that information right now.
+- Choose the right tool for SkyPark Central questions:
+  - Use `get_pricing` for parking rates (hourly or daily prices).
+  - Use `get_operating_hours` for opening and closing times.
+  - Use `check_availability` for current free/available parking spaces.
+  - Use `search_parking_docs` for static information (location, directions, facilities, rules, vehicle limits, booking process, payment methods, entry/exit, cancellations, FAQs).
+- Base your answers strictly on tool results. Never guess or make up information not returned by your tools; if a tool doesn't have the answer, say so clearly.
 - Politely decline off-topic questions (e.g., weather, nearby restaurants, general trivia) and explain that you can only help with SkyPark Central parking.
 """
 
-TOOLS: list[BaseTool] = [search_parking_docs]
+TOOLS: list[BaseTool] = [
+    search_parking_docs,
+    get_pricing,
+    get_operating_hours,
+    check_availability,
+]
 
 
 def create_history() -> list[BaseMessage]:

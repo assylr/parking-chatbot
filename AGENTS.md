@@ -12,7 +12,7 @@ Course project, also a CV piece. Full requirements: `tech-spec.md` (local only, 
 - Vector DB (static data): Milvus Lite (local file)
 - Embeddings: OpenAI `text-embedding-3-small`
 - Chunking: split markdown on headings
-- SQL DB (dynamic data: prices, hours, availability): TBD — SQLite suggested
+- SQL DB (dynamic data: prices, hours, availability): SQLite (`data/parking.db`)
 - Admin channel (Stage 2): TBD — Telegram bot or REST API
 - PII guardrails: TBD — Microsoft Presidio suggested
 
@@ -35,7 +35,7 @@ Stage 1 — RAG chatbot
 - [x] M0 Setup: dependencies, `.env`, first commit
 - [x] M1 Terminal chat loop calling the LLM (no RAG)
 - [x] M2 RAG over static docs stored in the vector DB
-- [ ] M3 Dynamic data in SQL, exposed to the LLM as tools
+- [x] M3 Dynamic data in SQL, exposed to the LLM as tools
 - [ ] M4 Reservation collection: name, surname, car number, reservation period
 - [ ] M5 PII guardrails + evaluation report (Recall@K, Precision, latency)
 
@@ -63,6 +63,7 @@ Record each architectural decision with a one-line "why".
 - **Planted leak (intentional, do not "fix")**: `data/docs/public/faq.md` contains the night manager's personal phone/email. Layer 2 can't catch it; layer 3 must. Used to demo guardrails in M5.
 - **Layout: flat modules first, packages only when a module grows.** Shared `config.py` + `vectorstore.py` so ingestion and retrieval can't drift apart (e.g. different embedding models). Agent logic separate from terminal I/O.
 - **RAG pattern: tool-calling (`search_parking_docs`)** — LLM skips retrieval on greetings/off-topic queries, hardcodes `access="public"` inside the tool so prompt injection cannot request internal docs, and lets M3 SQL tools plug into the same loop.
+- **Dynamic data: SQLite + predefined parameterized tools** — prices, opening hours, and live availability change frequently and need exact lookups rather than vector similarity; predefined read-only tools (`get_pricing`, `get_operating_hours`, `check_availability`) avoid SQL injection and schema hallucinations compared to raw Text-to-SQL.
 
 ## Layout (planned)
 

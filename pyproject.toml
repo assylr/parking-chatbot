@@ -17,6 +17,7 @@ dependencies = [
 [project.scripts]
 parking-chatbot = "parking_chatbot.cli:main"
 parking-ingest = "parking_chatbot.ingest:main"
+parking-seed = "parking_chatbot.database:main"
 
 [build-system]
 requires = ["uv_build>=0.12.13,<0.13.0"]
