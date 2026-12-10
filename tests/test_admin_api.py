@@ -89,3 +89,69 @@ def test_admin_api_returns_404_for_missing_reservation(tmp_path: Path) -> None:
         ).status_code
         == 404
     )
+
+
+def test_admin_dashboard_and_management_endpoints(tmp_path: Path) -> None:
+    db_path = tmp_path / "mgmt.db"
+    log_file = tmp_path / "approved.txt"
+    log_file.write_text(
+        "Alice Smith | AB12 CDE | 2026-12-20 09:00 to 2026-12-20 12:00 | 2026-12-10 12:00:00\n",
+        encoding="utf-8",
+    )
+    app = create_admin_app(
+        db_path=db_path, api_token=TEST_TOKEN, approved_log_file=log_file
+    )
+    client = TestClient(app)
+
+    # Dashboard HTML served at root
+    dash = client.get("/")
+    assert dash.status_code == 200
+    assert "SkyPark Central" in dash.text
+
+    # Update pricing
+    p_resp = client.put(
+        "/pricing/ev",
+        json={"hourly_rate": 6.0, "daily_max": 35.0},
+        headers=AUTH_HEADERS,
+    )
+    assert p_resp.status_code == 200
+    assert p_resp.json()["hourly_rate"] == 6.0
+
+    # Update operating hours
+    h_resp = client.put(
+        "/hours/sunday",
+        json={"open_time": "09:00", "close_time": "21:00", "notes": "Winter hours"},
+        headers=AUTH_HEADERS,
+    )
+    assert h_resp.status_code == 200
+    assert h_resp.json()["open_time"] == "09:00"
+
+    # Update availability + enforce bounds
+    a_ok = client.put(
+        "/availability/ev",
+        json={"available_spaces": 2},
+        headers=AUTH_HEADERS,
+    )
+    assert a_ok.status_code == 200
+    assert a_ok.json()["available_spaces"] == 2
+    a_bad = client.put(
+        "/availability/ev",
+        json={"available_spaces": 999},
+        headers=AUTH_HEADERS,
+    )
+    assert a_bad.status_code == 400
+
+    # Watch list add + list + delete
+    wl_add = client.post(
+        "/watch-list",
+        json={"car_number": "xyz 999", "reason": "Unpaid invoice"},
+        headers=AUTH_HEADERS,
+    )
+    assert wl_add.status_code == 201
+    assert wl_add.json()["car_number"] == "XYZ 999"
+    assert client.delete("/watch-list/XYZ 999", headers=AUTH_HEADERS).status_code == 200
+
+    # ANPR approved log endpoint
+    log_resp = client.get("/approved-log", headers=AUTH_HEADERS).json()
+    assert log_resp["count"] == 1
+    assert "Alice Smith | AB12 CDE" in log_resp["entries"][0]

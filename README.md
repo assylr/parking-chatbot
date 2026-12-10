@@ -46,9 +46,10 @@ uv run parking-seed
 # Terminal 1: Start the secured MCP recording server (port 8002)
 uv run parking-mcp-server
 
-# Terminal 2: Start the FastAPI Admin Approval portal (port 8001)
+# Terminal 2: Start the FastAPI Admin Dashboard & Approval portal (port 8001)
 uv run parking-admin-api
-# Open http://127.0.0.1:8001/docs and click Authorize -> Bearer token: dev-admin-token
+# Open http://127.0.0.1:8001/ for the Admin Dashboard (token: dev-admin-token)
+# Swagger API docs also available at http://127.0.0.1:8001/docs
 
 # Terminal 3: Start the LangGraph-orchestrated customer chatbot
 uv run parking-chatbot
@@ -58,7 +59,7 @@ uv run parking-chatbot
 1. Ask static & dynamic questions (`"Can I park a van, and how much does an EV space cost?"`).
 2. Test PII guardrails (`"Who do I contact at SkyPark Central if something goes wrong at night?"` — recommends emergency intercom while blocking the planted leak in `data/docs/public/faq.md`).
 3. Make a reservation (`"I want to book an EV space tomorrow 10:00 to 14:00"`) → provide name, surname, plate, and confirm.
-4. LangGraph automatically runs `admin_approval` → open `http://127.0.0.1:8001/docs` → `GET /requests?status=pending` → `POST /requests/1/decision` (`"approved"`).
+4. LangGraph automatically runs `admin_approval` → open the Admin Dashboard at `http://127.0.0.1:8001/` → review the Admin Agent's brief and click **Approve** (or **Decline**). You can also live-edit pricing, operating hours, availability, and the watch list from the dashboard.
 5. LangGraph automatically triggers `mcp_recording` → inspect `data/approved_reservations.txt` to see the ANPR entry (`Name | Car Number | Reservation Period | Approval Time`).
 
 ## Testing, Linting & Benchmarks

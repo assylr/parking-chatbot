@@ -292,6 +292,43 @@ def check_watch_list(
     return dict(row) if row else None
 
 
+def list_watch_list(db_path: Path = SQLITE_DB_PATH) -> list[dict[str, Any]]:
+    """Return all vehicles currently on the internal watch list."""
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT car_number, reason FROM watch_list ORDER BY car_number"
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def add_watch_list_entry(
+    car_number: str, reason: str, db_path: Path = SQLITE_DB_PATH
+) -> dict[str, Any]:
+    """Insert or update a watch-list entry for a vehicle licence plate."""
+    normalized_plate = re.sub(r"\s+", " ", car_number.strip().upper())
+    if not PLATE_PATTERN.match(normalized_plate):
+        raise ValueError("Invalid licence plate format")
+    cleaned_reason = reason.strip()
+    if not cleaned_reason:
+        raise ValueError("Watch-list reason must not be empty")
+    with _connect(db_path) as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO watch_list (car_number, reason) VALUES (?, ?)",
+            (normalized_plate, cleaned_reason),
+        )
+    return {"car_number": normalized_plate, "reason": cleaned_reason}
+
+
+def remove_watch_list_entry(car_number: str, db_path: Path = SQLITE_DB_PATH) -> bool:
+    """Remove a plate from the watch list. Returns True if a row was deleted."""
+    normalized_plate = re.sub(r"\s+", " ", car_number.strip().upper())
+    with _connect(db_path) as conn:
+        cur = conn.execute(
+            "DELETE FROM watch_list WHERE car_number = ?", (normalized_plate,)
+        )
+    return cur.rowcount > 0
+
+
 def find_reservations_by_plate(
     car_number: str, db_path: Path = SQLITE_DB_PATH, limit: int = 3
 ) -> list[dict[str, Any]]:

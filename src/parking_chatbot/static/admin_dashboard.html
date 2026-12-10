@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SkyPark Central — Admin Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-alt: #263349;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --green-bg: rgba(34, 197, 94, 0.14);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.14);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.16);
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 28px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand h1 { font-size: 1.15rem; font-weight: 700; }
+    .brand span {
+      font-size: 0.78rem;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    .header-actions { display: flex; align-items: center; gap: 10px; font-size: 0.85rem; }
+    .header-actions a { color: var(--muted); text-decoration: none; }
+    .header-actions a:hover { color: var(--accent); }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--green); display: inline-block;
+    }
+    main { max-width: 1120px; margin: 24px auto; padding: 0 20px 48px; }
+
+    /* Auth Gate */
+    .auth-card {
+      max-width: 420px;
+      margin: 72px auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+    }
+    .auth-card h2 { margin-bottom: 6px; font-size: 1.2rem; }
+    .auth-card p { color: var(--muted); font-size: 0.88rem; margin-bottom: 18px; }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 10px 16px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .badge {
+      background: var(--amber);
+      color: #0f172a;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+    }
+
+    /* Controls & Buttons */
+    input, select, textarea {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 11px;
+      border-radius: 7px;
+      font-size: 0.88rem;
+      font-family: inherit;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    .btn {
+      border: none;
+      border-radius: 7px;
+      padding: 8px 14px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    .btn:hover { opacity: 0.88; }
+    .btn-primary { background: var(--accent); color: #0f172a; }
+    .btn-approve { background: var(--green); color: #052e16; }
+    .btn-reject { background: var(--red); color: #fff; }
+    .btn-ghost {
+      background: var(--surface-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-sm { padding: 5px 10px; font-size: 0.8rem; }
+
+    /* Filters */
+    .filter-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .pill-group { display: flex; gap: 6px; }
+    .pill {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 6px 13px;
+      border-radius: 999px;
+      font-size: 0.83rem;
+      cursor: pointer;
+    }
+    .pill.active { background: var(--accent); color: #0f172a; border-color: var(--accent); font-weight: 600; }
+
+    /* Cards & Tables */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      margin-bottom: 14px;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .ref-title { font-weight: 700; font-size: 1rem; display: flex; align-items: center; gap: 10px; }
+    .status-pill {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    .status-pending { background: var(--amber-bg); color: var(--amber); }
+    .status-approved { background: var(--green-bg); color: var(--green); }
+    .status-rejected { background: var(--red-bg); color: var(--red); }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+      font-size: 0.86rem;
+    }
+    .meta-label { color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .brief-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 0.84rem;
+      white-space: pre-wrap;
+      color: #cbd5e1;
+      margin-bottom: 14px;
+    }
+    .decision-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .decision-bar select { max-width: 280px; }
+    .decision-bar input { flex: 1; min-width: 200px; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    th, td {
+      padding: 11px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.88rem;
+    }
+    th {
+      background: var(--surface-alt);
+      color: var(--muted);
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    tr:last-child td { border-bottom: none; }
+    td input[type="number"] { width: 92px; }
+    td input[type="text"] { width: 100%; min-width: 110px; }
+
+    .log-list {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.84rem;
+    }
+    .log-line { padding: 6px 0; border-bottom: 1px solid var(--border); }
+    .log-line:last-child { border-bottom: none; }
+    .empty { color: var(--muted); text-align: center; padding: 36px 16px; }
+    .hidden { display: none !important; }
+
+    #toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: var(--surface-alt);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 11px 16px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+    }
+    #toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>SkyPark Central</h1>
+      <span>Admin Portal</span>
+    </div>
+    <div class="header-actions">
+      <span id="live-indicator" class="hidden"><span class="dot"></span> Auto-refresh (3s)</span>
+      <a href="/docs" target="_blank">Swagger API Docs</a>
+      <button id="logout-btn" class="btn btn-ghost btn-sm hidden" onclick="logout()">Sign out</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Login Gate -->
+    <section id="auth-section" class="auth-card">
+      <h2>Administrator Sign In</h2>
+      <p>Enter your Admin Bearer token (default local token: <code>dev-admin-token</code>).</p>
+      <div style="display:flex; gap:8px;">
+        <input id="token-input" type="password" placeholder="Bearer token" style="flex:1" value="dev-admin-token" />
+        <button class="btn btn-primary" onclick="signIn()">Sign In</button>
+      </div>
+      <p id="auth-error" style="color:var(--red); margin-top:10px; font-size:0.84rem;"></p>
+    </section>
+
+    <!-- Main Dashboard -->
+    <section id="dashboard-section" class="hidden">
+      <nav class="tabs">
+        <button class="tab-btn active" data-tab="reservations" onclick="switchTab('reservations')">
+          Reservations <span id="pending-badge" class="badge">0</span>
+        </button>
+        <button class="tab-btn" data-tab="pricing" onclick="switchTab('pricing')">Pricing</button>
+        <button class="tab-btn" data-tab="hours" onclick="switchTab('hours')">Operating Hours</button>
+        <button class="tab-btn" data-tab="availability" onclick="switchTab('availability')">Availability &amp; Watch List</button>
+        <button class="tab-btn" data-tab="anpr" onclick="switchTab('anpr')">ANPR Approved Log</button>
+      </nav>
+
+      <!-- Tab: Reservations -->
+      <div id="tab-reservations">
+        <div class="filter-bar">
+          <div class="pill-group">
+            <button class="pill active" data-status="pending" onclick="setStatusFilter('pending')">Pending</button>
+            <button class="pill" data-status="approved" onclick="setStatusFilter('approved')">Approved</button>
+            <button class="pill" data-status="rejected" onclick="setStatusFilter('rejected')">Rejected</button>
+            <button class="pill" data-status="" onclick="setStatusFilter('')">All</button>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="loadReservations()">Refresh now</button>
+        </div>
+        <div id="reservations-list"></div>
+      </div>
+
+      <!-- Tab: Pricing -->
+      <div id="tab-pricing" class="hidden">
+        <p style="color:var(--muted); margin-bottom:12px; font-size:0.88rem;">
+          Changes update SQLite immediately and are reflected live in the customer chatbot.
+        </p>
+        <table>
+          <thead>
+            <tr><th>Space Type</th><th>Hourly Rate (USD)</th><th>Daily Max (USD)</th><th></th></tr>
+          </thead>
+          <tbody id="pricing-body"></tbody>
+        </table>
+      </div>
+
+      <!-- Tab: Operating Hours -->
+      <div id="tab-hours" class="hidden">
+        <p style="color:var(--muted); margin-bottom:12px; font-size:0.88rem;">
+          Use 24-hour <code>HH:MM</code> format (e.g. <code>06:00</code> to <code>23:00</code>).
+        </p>
+        <table>
+          <thead>
+            <tr><th>Day</th><th>Open</th><th>Close</th><th>Notes</th><th></th></tr>
+          </thead>
+          <tbody id="hours-body"></tbody>
+        </table>
+      </div>
+
+      <!-- Tab: Availability & Watch List -->
+      <div id="tab-availability" class="hidden">
+        <h3 style="margin-bottom:10px; font-size:1rem;">Live Space Availability</h3>
+        <table style="margin-bottom:26px;">
+          <thead>
+            <tr><th>Space Type</th><th>Level</th><th>Total</th><th>Available Spaces</th><th></th></tr>
+          </thead>
+          <tbody id="availability-body"></tbody>
+        </table>
+
+        <h3 style="margin-bottom:10px; font-size:1rem;">Internal Vehicle Watch List</h3>
+        <div class="card" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <input id="wl-plate" type="text" placeholder="Licence plate (e.g. BAD 001)" style="width:200px;" />
+          <input id="wl-reason" type="text" placeholder="Internal reason (never shown to customer)" style="flex:1; min-width:220px;" />
+          <button class="btn btn-primary" onclick="addWatchList()">Add Plate</button>
+        </div>
+        <table>
+          <thead>
+            <tr><th>Licence Plate</th><th>Internal Reason</th><th></th></tr>
+          </thead>
+          <tbody id="watchlist-body"></tbody>
+        </table>
+      </div>
+
+      <!-- Tab: ANPR Approved Log -->
+      <div id="tab-anpr" class="hidden">
+        <div class="filter-bar">
+          <span style="color:var(--muted); font-size:0.86rem;">
+            Format: <code>Name | Car Number | Reservation Period | Approval Time</code> (written via MCP Server)
+          </span>
+          <button class="btn btn-ghost btn-sm" onclick="loadApprovedLog()">Refresh</button>
+        </div>
+        <div id="anpr-log" class="log-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast"></div>
+
+  <script>
+    const STANDARD_DECLINE_REASONS = [
+      "The car park is fully booked for the requested period.",
+      "The reservation period is outside our booking limits.",
+      "The registration number appears to be invalid.",
+      "We are unable to accept a reservation for this vehicle. Please contact our office."
+    ];
+
+    let token = sessionStorage.getItem("skypark_admin_token") || "";
+    let currentTab = "reservations";
+    let statusFilter = "pending";
+    let pollTimer = null;
+
+    function esc(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    async function api(path, opts = {}) {
+      const resp = await fetch(path, {
+        ...opts,
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`,
+          ...(opts.headers || {}),
+        },
+      });
+      if (resp.status === 401) {
+        logout();
+        throw new Error("Unauthorized — invalid Bearer token.");
+      }
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(data.detail || `Request failed (${resp.status})`);
+      }
+      return data;
+    }
+
+    async function signIn() {
+      const input = document.getElementById("token-input").value.trim();
+      const errEl = document.getElementById("auth-error");
+      errEl.textContent = "";
+      token = input;
+      try {
+        await api("/requests");
+        sessionStorage.setItem("skypark_admin_token", token);
+        showDashboard();
+      } catch (err) {
+        token = "";
+        errEl.textContent = err.message;
+      }
+    }
+
+    function logout() {
+      sessionStorage.removeItem("skypark_admin_token");
+      token = "";
+      clearInterval(pollTimer);
+      document.getElementById("dashboard-section").classList.add("hidden");
+      document.getElementById("logout-btn").classList.add("hidden");
+      document.getElementById("live-indicator").classList.add("hidden");
+      document.getElementById("auth-section").classList.remove("hidden");
+    }
+
+    function showDashboard() {
+      document.getElementById("auth-section").classList.add("hidden");
+      document.getElementById("dashboard-section").classList.remove("hidden");
+      document.getElementById("logout-btn").classList.remove("hidden");
+      document.getElementById("live-indicator").classList.remove("hidden");
+      loadReservations();
+      loadPricing();
+      loadHours();
+      loadAvailability();
+      loadWatchList();
+      loadApprovedLog();
+      clearInterval(pollTimer);
+      pollTimer = setInterval(() => {
+        if (currentTab === "reservations") loadReservations();
+        else if (currentTab === "anpr") loadApprovedLog();
+      }, 3000);
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+      ["reservations", "pricing", "hours", "availability", "anpr"].forEach(id => {
+        document.getElementById(`tab-${id}`).classList.toggle("hidden", id !== tab);
+      });
+      if (tab === "reservations") loadReservations();
+      if (tab === "pricing") loadPricing();
+      if (tab === "hours") loadHours();
+      if (tab === "availability") { loadAvailability(); loadWatchList(); }
+      if (tab === "anpr") loadApprovedLog();
+    }
+
+    function setStatusFilter(s) {
+      statusFilter = s;
+      document.querySelectorAll(".pill").forEach(p => p.classList.toggle("active", p.dataset.status === s));
+      loadReservations();
+    }
+
+    async function loadReservations() {
+      try {
+        const all = await api("/requests");
+        const pendingCount = all.filter(r => r.status === "pending").length;
+        document.getElementById("pending-badge").textContent = pendingCount;
+        const shown = statusFilter ? all.filter(r => r.status === statusFilter) : all;
+        const container = document.getElementById("reservations-list");
+
+        if (!shown.length) {
+          container.innerHTML = `<div class="card empty">No ${statusFilter || ""} reservations right now.</div>`;
+          return;
+        }
+
+        // Preserve any reason text the admin is currently typing before re-rendering
+        const draftReasons = {};
+        container.querySelectorAll("input[data-reason-for]").forEach(inp => {
+          draftReasons[inp.dataset.reasonFor] = inp.value;
+        });
+
+        container.innerHTML = shown.map(r => {
+          const isPending = r.status === "pending";
+          const presetOptions = STANDARD_DECLINE_REASONS.map(
+            msg => `<option value="${esc(msg)}">${esc(msg)}</option>`
+          ).join("");
+          const existingDraft = draftReasons[r.id] || "";
+          return `
+            <div class="card">
+              <div class="card-header">
+                <div class="ref-title">
+                  <span>${esc(r.reference)}</span>
+                  <span class="status-pill status-${esc(r.status)}">${esc(r.status)}</span>
+                </div>
+                <span style="color:var(--muted); font-size:0.8rem;">Created ${esc(r.created_at)} UTC</span>
+              </div>
+              <div class="meta-grid">
+                <div><div class="meta-label">Customer</div>${esc(r.first_name)} ${esc(r.surname)}</div>
+                <div><div class="meta-label">Licence Plate</div><strong>${esc(r.car_number)}</strong></div>
+                <div><div class="meta-label">Space Type</div>${esc(r.space_type)}</div>
+                <div><div class="meta-label">Reservation Period</div>${esc(r.start_time)} → ${esc(r.end_time)}</div>
+              </div>
+              ${r.admin_brief ? `<div class="brief-box"><strong>Admin Agent Review Brief</strong>\n\n${esc(r.admin_brief)}</div>` : ""}
+              ${isPending ? `
+                <div class="decision-bar">
+                  <select onchange="applyPreset(${r.id}, this.value)">
+                    <option value="">Standard decline reason...</option>
+                    ${presetOptions}
+                  </select>
+                  <input type="text" data-reason-for="${r.id}" value="${esc(existingDraft)}" placeholder="Optional customer note / decline reason" />
+                  <button class="btn btn-approve" onclick="decide(${r.id}, 'approved')">Approve</button>
+                  <button class="btn btn-reject" onclick="decide(${r.id}, 'rejected')">Decline</button>
+                </div>
+              ` : `
+                <div style="font-size:0.84rem; color:var(--muted);">
+                  Decided: ${esc(r.decided_at || "—")} ${r.admin_note ? `· Note: <em>${esc(r.admin_note)}</em>` : ""}
+                </div>
+              `}
+            </div>
+          `;
+        }).join("");
+      } catch (err) {
+        toast(err.message);
+      }
+    }
+
+    function applyPreset(id, value) {
+      if (!value) return;
+      const inp = document.querySelector(`input[data-reason-for="${id}"]`);
+      if (inp) inp.value = value;
+    }
+
+    async function decide(id, decision) {
+      const inp = document.querySelector(`input[data-reason-for="${id}"]`);
+      const reason = inp ? inp.value.trim() : "";
+      try {
+        await api(`/requests/${id}/decision`, {
+          method: "POST",
+          body: JSON.stringify({ decision, reason }),
+        });
+        toast(`Reservation #${id} ${decision}!`);
+        await loadReservations();
+        if (decision === "approved") loadApprovedLog();
+      } catch (err) {
+        toast(err.message);
+      }
+    }
+
+    async function loadPricing() {
+      const rows = await api("/pricing");
+      document.getElementById("pricing-body").innerHTML = rows.map(r => `
+        <tr>
+          <td><strong>${esc(r.space_type)}</strong></td>
+          <td><input id="rate-${esc(r.space_type)}" type="number" step="0.25" min="0.5" value="${r.hourly_rate.toFixed(2)}" /></td>
+          <td><input id="max-${esc(r.space_type)}" type="number" step="0.50" min="1" value="${r.daily_max.toFixed(2)}" /></td>
+          <td><button class="btn btn-primary btn-sm" onclick="savePricing('${esc(r.space_type)}')">Save</button></td>
+        </tr>
+      `).join("");
+    }
+
+    async function savePricing(spaceType) {
+      const hourly_rate = parseFloat(document.getElementById(`rate-${spaceType}`).value);
+      const daily_max = parseFloat(document.getElementById(`max-${spaceType}`).value);
+      try {
+        await api(`/pricing/${encodeURIComponent(spaceType)}`, {
+          method: "PUT",
+          body: JSON.stringify({ hourly_rate, daily_max }),
+        });
+        toast(`Saved pricing for ${spaceType}.`);
+      } catch (err) { toast(err.message); }
+    }
+
+    async function loadHours() {
+      const rows = await api("/hours");
+      document.getElementById("hours-body").innerHTML = rows.map(r => `
+        <tr>
+          <td style="text-transform:capitalize;"><strong>${esc(r.day_of_week)}</strong></td>
+          <td><input id="open-${esc(r.day_of_week)}" type="text" value="${esc(r.open_time)}" style="width:90px;" /></td>
+          <td><input id="close-${esc(r.day_of_week)}" type="text" value="${esc(r.close_time)}" style="width:90px;" /></td>
+          <td><input id="notes-${esc(r.day_of_week)}" type="text" value="${esc(r.notes)}" /></td>
+          <td><button class="btn btn-primary btn-sm" onclick="saveHours('${esc(r.day_of_week)}')">Save</button></td>
+        </tr>
+      `).join("");
+    }
+
+    async function saveHours(day) {
+      const open_time = document.getElementById(`open-${day}`).value.trim();
+      const close_time = document.getElementById(`close-${day}`).value.trim();
+      const notes = document.getElementById(`notes-${day}`).value.trim();
+      try {
+        await api(`/hours/${encodeURIComponent(day)}`, {
+          method: "PUT",
+          body: JSON.stringify({ open_time, close_time, notes }),
+        });
+        toast(`Saved hours for ${day}.`);
+      } catch (err) { toast(err.message); }
+    }
+
+    async function loadAvailability() {
+      const rows = await api("/availability");
+      document.getElementById("availability-body").innerHTML = rows.map(r => `
+        <tr>
+          <td><strong>${esc(r.space_type)}</strong></td>
+          <td>${esc(r.level)}</td>
+          <td>${r.total_spaces}</td>
+          <td><input id="avail-${esc(r.space_type)}" type="number" min="0" max="${r.total_spaces}" value="${r.available_spaces}" /></td>
+          <td><button class="btn btn-primary btn-sm" onclick="saveAvailability('${esc(r.space_type)}')">Save</button></td>
+        </tr>
+      `).join("");
+    }
+
+    async function saveAvailability(spaceType) {
+      const available_spaces = parseInt(document.getElementById(`avail-${spaceType}`).value, 10);
+      try {
+        await api(`/availability/${encodeURIComponent(spaceType)}`, {
+          method: "PUT",
+          body: JSON.stringify({ available_spaces }),
+        });
+        toast(`Updated availability for ${spaceType}.`);
+      } catch (err) { toast(err.message); }
+    }
+
+    async function loadWatchList() {
+      const rows = await api("/watch-list");
+      const tbody = document.getElementById("watchlist-body");
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="3" class="empty">Watch list is empty.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map(r => `
+        <tr>
+          <td><strong>${esc(r.car_number)}</strong></td>
+          <td>${esc(r.reason)}</td>
+          <td><button class="btn btn-ghost btn-sm" onclick="removeWatchList('${esc(r.car_number)}')">Remove</button></td>
+        </tr>
+      `).join("");
+    }
+
+    async function addWatchList() {
+      const car_number = document.getElementById("wl-plate").value.trim();
+      const reason = document.getElementById("wl-reason").value.trim();
+      try {
+        await api("/watch-list", {
+          method: "POST",
+          body: JSON.stringify({ car_number, reason }),
+        });
+        document.getElementById("wl-plate").value = "";
+        document.getElementById("wl-reason").value = "";
+        toast(`Added ${car_number.toUpperCase()} to watch list.`);
+        loadWatchList();
+      } catch (err) { toast(err.message); }
+    }
+
+    async function removeWatchList(plate) {
+      try {
+        await api(`/watch-list/${encodeURIComponent(plate)}`, { method: "DELETE" });
+        toast(`Removed ${plate} from watch list.`);
+        loadWatchList();
+      } catch (err) { toast(err.message); }
+    }
+
+    async function loadApprovedLog() {
+      const data = await api("/approved-log");
+      const box = document.getElementById("anpr-log");
+      if (!data.entries.length) {
+        box.innerHTML = `<div class="empty">No approved bookings recorded in the ANPR log yet.</div>`;
+        return;
+      }
+      box.innerHTML = data.entries.map(line => `<div class="log-line">${esc(line)}</div>`).join("");
+    }
+
+    // Auto-authenticate if token already saved in sessionStorage
+    if (token) {
+      api("/requests").then(showDashboard).catch(logout);
+    }
+  </script>
+</body>
+</html>

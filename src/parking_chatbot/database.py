@@ -164,6 +164,83 @@ def query_availability(
     return [dict(row) for row in rows]
 
 
+def update_pricing(
+    space_type: str,
+    hourly_rate: float,
+    daily_max: float,
+    db_path: Path = SQLITE_DB_PATH,
+) -> dict[str, Any] | None:
+    """Update hourly_rate and daily_max for a space type and return the updated row."""
+    _ensure_db(db_path)
+    key = space_type.strip().lower()
+    with _connect(db_path) as conn:
+        conn.execute(
+            "UPDATE pricing SET hourly_rate = ?, daily_max = ? WHERE space_type = ?",
+            (hourly_rate, daily_max, key),
+        )
+        row = conn.execute(
+            "SELECT space_type, hourly_rate, daily_max, currency "
+            "FROM pricing WHERE space_type = ?",
+            (key,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def update_operating_hours(
+    day: str,
+    open_time: str,
+    close_time: str,
+    notes: str = "",
+    db_path: Path = SQLITE_DB_PATH,
+) -> dict[str, Any] | None:
+    """Update opening/closing times and notes for a day of the week."""
+    _ensure_db(db_path)
+    key = day.strip().lower()
+    with _connect(db_path) as conn:
+        conn.execute(
+            "UPDATE operating_hours SET open_time = ?, close_time = ?, notes = ? "
+            "WHERE day_of_week = ?",
+            (open_time.strip(), close_time.strip(), notes.strip(), key),
+        )
+        row = conn.execute(
+            "SELECT day_of_week, open_time, close_time, notes "
+            "FROM operating_hours WHERE day_of_week = ?",
+            (key,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def update_availability(
+    space_type: str,
+    available_spaces: int,
+    db_path: Path = SQLITE_DB_PATH,
+) -> dict[str, Any] | None:
+    """Update available_spaces for a space type, validating 0 <= available <= total."""
+    _ensure_db(db_path)
+    key = space_type.strip().lower()
+    with _connect(db_path) as conn:
+        existing = conn.execute(
+            "SELECT total_spaces FROM availability WHERE space_type = ?", (key,)
+        ).fetchone()
+        if existing is None:
+            return None
+        total = existing["total_spaces"]
+        if available_spaces < 0 or available_spaces > total:
+            raise ValueError(
+                f"available_spaces must be between 0 and {total} for '{key}'"
+            )
+        conn.execute(
+            "UPDATE availability SET available_spaces = ? WHERE space_type = ?",
+            (available_spaces, key),
+        )
+        row = conn.execute(
+            "SELECT space_type, total_spaces, available_spaces, level "
+            "FROM availability WHERE space_type = ?",
+            (key,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
 @tool
 def get_pricing(space_type: str | None = None) -> str:
     """Get current parking prices (hourly rate and daily cap) from the database.
