@@ -65,7 +65,7 @@ uv run parking-chatbot
 ## Testing, Linting & Benchmarks
 
 ```bash
-# Automated unit & integration tests (52 tests, offline, zero API cost)
+# Automated unit & integration tests (53 tests, offline, zero API cost)
 uv run pytest -v
 
 # Linting
@@ -105,10 +105,12 @@ src/parking_chatbot/
   guardrails.py            # Microsoft Presidio + spaCy PII detection & redaction
   agent.py                 # Stage 1 customer chatbot LLM + tool-calling loop
   admin_agent.py           # Stage 2 Admin Agent (internal docs, pre-checks, HITL client)
-  admin_api.py             # Stage 2 FastAPI Admin Approval REST API (`parking-admin-api`)
+  admin_api.py             # Stage 2 FastAPI Admin Dashboard & REST API (`parking-admin-api`)
+  static/
+    admin_dashboard.html   # Browser Admin Dashboard (approve/decline, live pricing/hours/watch list)
   mcp_server.py            # Stage 3 Secured FastAPI MCP server (`parking-mcp-server`)
   mcp_client.py            # Stage 3 MCP JSON-RPC 2.0 HTTP client
   graph.py                 # Stage 4 LangGraph StateGraph orchestrating all stages
   cli.py                   # Terminal chat interface wired to LangGraph (`parking-chatbot`)
-tests/                     # 52 pytest unit & integration tests (>= 2 tests per module)
+tests/                     # 53 pytest unit & integration tests (>= 2 tests per module)
 ```

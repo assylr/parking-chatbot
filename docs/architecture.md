@@ -72,7 +72,7 @@ stateDiagram-v2
 ### Admin Agent & HITL API (`admin_agent.py`, `admin_api.py`)
 - **Separate Privilege Boundary:** Agent 2 has its own toolset (`search_internal_approval_docs` with `access="internal"`, plus `run_reservation_prechecks`).
 - **Deterministic Pre-Checks:** Checks SQLite for (a) 5% drive-up capacity buffer, (b) overlapping bookings on the same licence plate, and (c) internal `watch_list` matches.
-- **FastAPI Admin Portal (`:8001`):** Secured with Bearer-token auth (`secrets.compare_digest`), interactive Swagger UI at `/docs`, `401` on invalid auth, `404` on unknown IDs, and `409 Conflict` against double decisions.
+- **FastAPI Admin Portal (`:8001`):** Serves an interactive **Admin Web Dashboard** at `/` (auto-refreshing pending queue with 1-click Approve/Decline, live SQLite editors for pricing, operating hours, availability, and watch list, plus a live ANPR log viewer) alongside Swagger UI at `/docs`. Protected with Bearer-token auth (`secrets.compare_digest`), returning `401` on invalid auth, `404` on unknown IDs, and `409 Conflict` against double decisions.
 - **Information Barrier:** `format_customer_decision()` strips watch-list terminology so internal risk notes never leak to customers.
 
 ### Secured MCP Server (`mcp_server.py`, `mcp_client.py`)
