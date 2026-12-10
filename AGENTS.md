@@ -1,88 +1,83 @@
-# Parking Chatbot
+# Parking Chatbot — SkyPark Central
 
-Chatbot for parking space reservations: answers questions via RAG, collects booking details, escalates to a human admin for approval, and records approved bookings through an MCP server. LangGraph orchestrates the whole pipeline.
-
-Course project, also a CV piece. Full requirements: `tech-spec.md` (local only, gitignored).
+Parking space reservation assistant orchestrated by **LangGraph**: answers static policy questions via RAG (Milvus Lite), looks up live pricing/hours/availability in SQLite, collects and validates bookings, escalates to a human administrator via a second LangChain agent + FastAPI dashboard, and records approved bookings through a secured MCP server.
 
 ## Stack
 
-- Python 3.12, managed with uv (`uv_build` backend, src layout: `src/parking_chatbot/`)
-- LangChain + LangGraph
-- LLM provider: OpenAI (`langchain-openai`)
-- Vector DB (static data): Milvus Lite (local file)
-- Embeddings: OpenAI `text-embedding-3-small`
-- Chunking: split markdown on headings
-- SQL DB (dynamic data: prices, hours, availability): SQLite (`data/parking.db`)
-- Admin channel (Stage 2): FastAPI REST API (`admin_api.py`, Bearer-token auth + Swagger UI at `/docs`)
-- PII guardrails: Microsoft Presidio (`presidio-analyzer` + `presidio-anonymizer`) with spaCy `en_core_web_sm` + custom recognizers
+- **Language & packaging:** Python 3.12, `uv` (`uv_build`, src layout: `src/parking_chatbot/`)
+- **LLM & orchestration:** OpenAI (`gpt-4o-mini`, `text-embedding-3-small`), LangChain, LangGraph (`StateGraph` + `MemorySaver`)
+- **Vector DB (static docs):** Milvus Lite (`data/milvus.db`), Markdown `#`/`##` heading chunking
+- **SQL DB (dynamic data & bookings):** SQLite (`data/parking.db`)
+- **PII guardrails:** Microsoft Presidio (`presidio-analyzer` + `presidio-anonymizer`) + spaCy `en_core_web_sm` + custom offline recognizers
+- **Admin HITL portal:** FastAPI + Uvicorn (`admin_api.py`, Bearer auth, Web Dashboard at `/`, Swagger UI at `/docs`)
+- **MCP server:** Secured FastAPI JSON-RPC 2.0 server (`mcp_server.py`, Bearer auth, `fcntl.flock`, idempotent appends to `data/approved_reservations.txt`)
 
 ## Commands
 
-- `uv sync` — install dependencies
-- `uv add <pkg>` / `uv add --dev <pkg>` — add a dependency
-- `uv run parking-chatbot` — run the app
-- `uv run pytest` — run tests
+- `uv sync` — install dependencies (including `en_core_web_sm`)
+- `uv run parking-ingest` — rebuild Milvus Lite index from `data/docs/`
+- `uv run parking-seed` — reset and seed SQLite (`pricing`, `operating_hours`, `availability`, `watch_list`)
+- `uv run parking-mcp-server` — start secured MCP server (`:8002/mcp`)
+- `uv run parking-admin-api` — start Admin Web Dashboard (`:8001/`) and REST API (`:8001/docs`)
+- `uv run parking-chatbot` — start LangGraph-orchestrated terminal chatbot
+- `uv run pytest -v` — run offline unit & integration tests (57 tests, no API calls)
+- `uv run ruff check src/ tests/ eval/` — lint codebase
+- `uv run python eval/evaluate.py` — run Stage 1 RAG, guardrail & live latency evaluation (`eval/report.md`)
+- `uv run python eval/load_test.py --no-write` — run concurrent component & pipeline load tests
 
-## Conventions
+## Conventions & Invariants
 
-- Secrets live in `.env`, never committed.
-- pytest, at least 2 tests per module (spec requirement).
-- Small commits, one per working step.
+- **Secrets & generated artifacts:** Keep `.env`, `tech-spec.md`, `*.db`, and `data/approved_reservations.txt` gitignored—never commit secrets or runtime data.
+- **Planted PII test case (intentional — do not remove):** `data/docs/public/faq.md` intentionally contains the night manager's personal name/phone/email so Layer 3 Presidio guardrails can be demonstrated and tested.
+- **Privilege boundaries:**
+  - Customer retrieval (`search_parking_docs`) must always hardcode `access="public"`.
+  - Only the Admin Agent (`admin_agent.py`) may retrieve `access="internal"` docs.
+  - Customer PII (bookings) lives in SQLite, never in Milvus.
+  - Internal watch-list details must never be disclosed to customers.
+  - Customer Agent must never have access to the MCP server or `MCP_API_TOKEN`.
+- **Testing & style:** Every module in `src/parking_chatbot/` must have ≥ 2 pytest tests; keep `ruff check src/ tests/ eval/` clean; make small, focused commits.
+- **Git stage branches:** `stage-1`, `stage-2`, `stage-3`, `stage-4` mark per-stage submission snapshots; `main` tracks the latest complete project.
 
-## Roadmap
-
-Stage 1 — RAG chatbot
-- [x] M0 Setup: dependencies, `.env`, first commit
-- [x] M1 Terminal chat loop calling the LLM (no RAG)
-- [x] M2 RAG over static docs stored in the vector DB
-- [x] M3 Dynamic data in SQL, exposed to the LLM as tools
-- [x] M4 Reservation collection: name, surname, car number, reservation period
-- [x] M5 PII guardrails + evaluation report (Recall@K, Precision, latency)
-
-Stage 2 — Human-in-the-loop
-- [x] M6 Admin agent: send reservation request, receive approve/reject
-
-Stage 3 — MCP
-- [x] M7 MCP server appends approved bookings to a file: `Name | Car Number | Reservation Period | Approval Time`; secured against unauthorized access
-
-Stage 4 — Orchestration
-- [x] M8 LangGraph graph (chat → admin approval → recording), integration + load tests, architecture docs
-
-Cross-cutting: GitHub Actions CI, README (setup, usage, structure).
-
-## Decisions
-
-Record each architectural decision with a one-line "why".
-
-- **LLM provider: OpenAI** — already have API credit.
-- **Vector DB: Milvus Lite** — on the spec's list, runs from a local file with no Docker; same `pymilvus` API as full Milvus if we ever need a server.
-- **Embeddings: `text-embedding-3-small`** — cheap, same provider/key. Docs and queries must use the same model.
-- **Chunking: split on markdown headings** — docs are hand-written, so sections are natural, meaningful boundaries. Prepend doc title + parent headings to chunk text so chunks keep context.
-- **Knowledge base: synthetic docs** — real operator sites bring copyright issues and real people's contact data, and have no internal docs or planted test cases.
-- **Sensitive data: layered defence** — (1) ingest only what's needed, (2) tag chunks with `access` (`public`/`internal`, from folder) and filter at retrieval — customer agent sees `public` only, admin agent (Stage 2) may see `internal`, (3) Presidio output filter for PII that slipped into public docs. Customer PII (bookings) never goes into the vector DB.
-- **Planted leak (intentional, do not "fix")**: `data/docs/public/faq.md` contains the night manager's personal phone/email. Layer 2 can't catch it; layer 3 must. Used to demo guardrails in M5.
-- **Layout: flat modules first, packages only when a module grows.** Shared `config.py` + `vectorstore.py` so ingestion and retrieval can't drift apart (e.g. different embedding models). Agent logic separate from terminal I/O.
-- **RAG pattern: tool-calling (`search_parking_docs`)** — LLM skips retrieval on greetings/off-topic queries, hardcodes `access="public"` inside the tool so prompt injection cannot request internal docs, and lets M3 SQL tools plug into the same loop.
-- **Dynamic data: SQLite + predefined parameterized tools** — prices, opening hours, and live availability change frequently and need exact lookups rather than vector similarity; predefined read-only tools (`get_pricing`, `get_operating_hours`, `check_availability`) avoid SQL injection and schema hallucinations compared to raw Text-to-SQL.
-- **Reservation collection: Pydantic validation + `submit_reservation` tool + SQLite persistence** — enforces SkyPark booking rules (non-empty names, normalized plate, 1h–14d duration, ≤60d ahead) in code rather than relying solely on prompt compliance; stores `pending` bookings in SQLite (never Milvus) ready for Stage 2 admin approval.
-- **PII guardrails: two-stage Presidio + spaCy `en_core_web_sm` filter** — scrubs `PERSON`, `EMAIL_ADDRESS`, `PHONE_NUMBER`, and financial PII from retrieved RAG chunks before the LLM sees them (catching the planted `faq.md` leak), plus a final output safety net on contact/financial PII so customer names in reservation confirmations are preserved; replaces Presidio's default `EmailRecognizer` with an offline regex recognizer to avoid runtime `tldextract` HTTP calls.
-- **Admin HITL channel (Stage 2): FastAPI REST API + second LangChain agent (`admin_agent.py`)** — zero external bot/token setup for grading and CI, interactive Swagger UI (`/docs`) for human approve/reject, Bearer-token auth, and `TestClient` compatibility for offline integration tests; Agent 2 uses `access="internal"` docs + SQLite pre-checks (5% drive-up capacity buffer, plate overlaps, watch list) and never leaks watch-list notes to customers.
-- **MCP recording server (Stage 3): secured FastAPI JSON-RPC 2.0 MCP server (`mcp_server.py` + `mcp_client.py`)** — implements Streamable HTTP MCP (`initialize`, `tools/list`, `tools/call`) with Bearer-token auth (`secrets.compare_digest`), fixed server-side output path (no path traversal), newline/pipe sanitization (no log-line injection), `fcntl.flock` concurrency locking, and idempotent deduplication writing `Name | Car Number | Reservation Period | Approval Time`.
-- **Orchestration (Stage 4): LangGraph `StateGraph` (`graph.py`) with `MemorySaver` checkpointing** — explicitly coordinates `chatbot` → `admin_approval` → `mcp_recording` with conditional edges and `contextvars`-based booking capture so standalone and orchestrated modes stay clean, thread-safe, and easy to integration- and load-test.
-
-## Layout (planned)
+## Layout
 
 ```
-data/docs/public/      # customer-facing knowledge base
-data/docs/internal/    # staff-only docs
+.github/workflows/ci.yml   # GitHub Actions CI (ruff + pytest + load_test --no-write)
+data/docs/public/          # Customer-facing markdown docs (planted PII leak in faq.md)
+data/docs/internal/        # Staff-only docs (Admin Agent only)
+docs/architecture.md       # System diagrams, agent/server logic, deployment guide
+eval/
+  evaluate.py              # Stage 1 retrieval, guardrail & latency evaluation
+  report.md                # Latest Stage 1 evaluation report
+  load_test.py             # Stage 4 concurrent component & pipeline load tests
+  load-report.md           # Latest Stage 4 load test report
 src/parking_chatbot/
-  config.py            # model names, paths, k, collection name
-  vectorstore.py       # embeddings + Milvus connection (shared)
-  ingest.py            # load → split → tag → store (`parking-ingest` command)
-  retrieval.py         # retrieve(query, k) + tool wrapper
-  agent.py             # LLM + tools + tool-call loop
-  cli.py               # terminal loop → main()
-tests/
+  config.py                # Shared paths, model names, env-backed URLs & tokens
+  vectorstore.py           # Shared OpenAIEmbeddings + Milvus Lite factory
+  ingest.py                # Markdown heading chunker + Milvus ingestion
+  retrieval.py             # Access-filtered Milvus search + customer RAG tool
+  database.py              # SQLite catalog (pricing, hours, availability) + SQL tools
+  reservations.py          # Pydantic validation, SQLite bookings/watch list + booking tools
+  guardrails.py            # Presidio + spaCy two-stage PII redaction
+  agent.py                 # Stage 1 customer LLM + tool-calling loop
+  admin_agent.py           # Stage 2 Admin Agent (internal docs, pre-checks, HTTP polling)
+  admin_api.py             # Stage 2 FastAPI Admin Dashboard & REST API
+  static/
+    admin_dashboard.html   # Browser Admin Dashboard (approve/decline, live SQL editors)
+  mcp_server.py            # Stage 3 secured FastAPI JSON-RPC 2.0 MCP server
+  mcp_client.py            # Stage 3 MCP HTTP JSON-RPC 2.0 client
+  graph.py                 # Stage 4 LangGraph StateGraph (`chatbot → admin_approval → mcp_recording`)
+  cli.py                   # Terminal chat interface wired to LangGraph
+tests/                     # Offline pytest unit & integration tests (one file per module)
 ```
 
-Milvus `.db` file is generated by ingestion — gitignore it.
+## Architectural Decisions
+
+- **OpenAI (`gpt-4o-mini` + `text-embedding-3-small`)** — single provider/key for chat and embeddings; ingest and retrieval share `config.py` + `vectorstore.py` so models can't drift.
+- **Milvus Lite + Markdown heading chunking** — local file with zero Docker overhead and same `pymilvus` API as full Milvus; heading path prepended to every chunk so short sections keep context.
+- **Static vs. dynamic split (Milvus + SQLite)** — policies live in Milvus, while prices/hours/availability/bookings live in SQLite behind predefined parameterized (`?`) tools to avoid SQL injection and schema hallucinations.
+- **Tool-calling RAG (`search_parking_docs`)** — LLM skips retrieval on greetings/off-topic turns, routes across RAG + SQL tools in one loop, and hardcodes `access="public"` inside the tool.
+- **Two-stage Presidio + spaCy guardrails** — scrubs `PERSON` + contact/financial PII from retrieved RAG chunks before the LLM sees them (catching the `faq.md` leak), plus a final output safety net on contact/financial PII so customer names in confirmations stay intact; uses an offline regex email recognizer to avoid `tldextract` HTTP calls.
+- **Pydantic booking validation + SQLite persistence** — enforces SkyPark rules (names without `\n`/`|`, normalized plate, 1h–14d duration, ≤60d ahead) in code and feeds validation errors back to the LLM instead of crashing.
+- **FastAPI Admin Dashboard & REST API (Stage 2)** — zero external bot/account setup for grading and CI, interactive browser dashboard + Swagger `/docs`, Bearer-token auth (`secrets.compare_digest`), and `TestClient` compatibility.
+- **Secured FastAPI MCP server (Stage 3)** — JSON-RPC 2.0 Streamable HTTP (`initialize`, `tools/list`, `tools/call`), Bearer auth, fixed server-side file path (no path traversal), newline/pipe rejection (no log injection), `fcntl.flock` concurrency locking, and idempotent writes in `Name | Car Number | Reservation Period | Approval Time` format.
+- **LangGraph `StateGraph` orchestration (Stage 4)** — explicitly coordinates `chatbot` → `admin_approval` → `mcp_recording` with conditional edges, `MemorySaver` session checkpointing, and `contextvars`-based booking capture.
