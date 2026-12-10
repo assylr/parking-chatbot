@@ -1,5 +1,8 @@
 import re
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
@@ -302,6 +305,25 @@ def _format_validation_error(err: ValidationError) -> str:
     return "Invalid reservation details — " + "; ".join(parts)
 
 
+_DEFER_ESCALATION: ContextVar[bool] = ContextVar("defer_escalation", default=False)
+_CAPTURED_RESERVATION_IDS: ContextVar[list[int] | None] = ContextVar(
+    "captured_reservation_ids", default=None
+)
+
+
+@contextmanager
+def capture_reservations_for_graph() -> Iterator[list[int]]:
+    """Defer inline admin escalation while LangGraph orchestrates downstream nodes."""
+    captured: list[int] = []
+    t1 = _DEFER_ESCALATION.set(True)
+    t2 = _CAPTURED_RESERVATION_IDS.set(captured)
+    try:
+        yield captured
+    finally:
+        _DEFER_ESCALATION.reset(t1)
+        _CAPTURED_RESERVATION_IDS.reset(t2)
+
+
 def _escalate_to_admin(reservation_id: int) -> str | None:
     """Hand off a saved reservation to the Stage 2 Admin Agent."""
     from parking_chatbot.admin_agent import escalate_reservation
@@ -352,9 +374,14 @@ def submit_reservation(
         return f"Invalid reservation details — {exc}"
 
     saved = save_reservation(req)
-    escalated_message = _escalate_to_admin(saved["id"])
-    if escalated_message:
-        return escalated_message
+    captured = _CAPTURED_RESERVATION_IDS.get()
+    if captured is not None:
+        captured.append(saved["id"])
+
+    if not _DEFER_ESCALATION.get():
+        escalated_message = _escalate_to_admin(saved["id"])
+        if escalated_message:
+            return escalated_message
 
     ref = format_reservation_ref(saved["id"])
     return (

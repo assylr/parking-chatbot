@@ -7,14 +7,16 @@ def test_cli_runs_turns_and_exits(monkeypatch, capsys) -> None:
     inputs = iter(["", "Hello", "quit"])
     monkeypatch.setattr("builtins.input", lambda _: next(inputs))
     monkeypatch.setattr(cli, "load_dotenv", lambda: None)
-    monkeypatch.setattr(cli, "build_llm", lambda: "fake-llm")
-    monkeypatch.setattr(cli, "create_history", list)
-    mock_run_turn = MagicMock(return_value="Hi there!")
-    monkeypatch.setattr(cli, "run_turn", mock_run_turn)
+    monkeypatch.setattr(cli, "build_parking_graph", lambda: "fake-graph")
+    mock_run = MagicMock(return_value={"reply": "Hi there!"})
+    monkeypatch.setattr(cli, "run_graph_turn", mock_run)
 
     cli.main()
 
-    mock_run_turn.assert_called_once_with([], "Hello", "fake-llm")
+    mock_run.assert_called_once()
+    args, kwargs = mock_run.call_args
+    assert args == ("fake-graph", "Hello")
+    assert "thread_id" in kwargs
     captured = capsys.readouterr().out
     assert "AI: Hi there!" in captured
 
@@ -25,7 +27,6 @@ def test_cli_handles_eof_gracefully(monkeypatch) -> None:
 
     monkeypatch.setattr("builtins.input", raise_eof)
     monkeypatch.setattr(cli, "load_dotenv", lambda: None)
-    monkeypatch.setattr(cli, "build_llm", lambda: "fake-llm")
-    monkeypatch.setattr(cli, "create_history", list)
+    monkeypatch.setattr(cli, "build_parking_graph", lambda: "fake-graph")
 
     cli.main()

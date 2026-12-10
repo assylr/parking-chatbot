@@ -1,94 +1,99 @@
 # Parking Chatbot — SkyPark Central
 
-An intelligent parking-reservation chatbot built with **Python 3.12**, **LangChain**, **Milvus Lite**, **SQLite**, **Microsoft Presidio**, **FastAPI**, and a secured **MCP (Model Context Protocol)** server.
+An end-to-end intelligent parking space reservation chatbot built with **Python 3.12**, **LangChain**, **LangGraph**, **Milvus Lite**, **SQLite**, **Microsoft Presidio**, **FastAPI**, and a secured **MCP (Model Context Protocol)** server.
 
-## Features
+## Overview (All 4 Stages)
 
-### Stage 1 — RAG Chatbot, Dynamic SQL Tools & Guardrails
-- **Static Knowledge Base (RAG):** Markdown docs split by heading (`#` / `##`), embedded with OpenAI `text-embedding-3-small`, and stored in local **Milvus Lite** (`data/milvus.db`) with `access` metadata filtering (`public` vs `internal`).
-- **Dynamic Data (SQLite):** Live parking rates, operating hours, and space availability stored in SQLite (`data/parking.db`) and exposed via parameterized read-only LangChain tools (`get_pricing`, `get_operating_hours`, `check_availability`).
-- **Interactive Reservation Collection:** Collects customer first name, surname, vehicle licence plate, and reservation period; validates SkyPark business rules with **Pydantic** (`ReservationRequest`) and persists `pending` bookings in SQLite.
-- **Layered PII Guardrails:** Customer retrieval hardcodes `access="public"`, and **Microsoft Presidio + spaCy `en_core_web_sm`** scrubs PII from retrieved chunks and final replies.
-- **Automated Evaluation:** `eval/evaluate.py` measures Recall@K, Precision@K, MRR, guardrail effectiveness, and latency (see [eval/report.md](eval/report.md)).
+| Stage | Branch | What It Delivers |
+|---|---|---|
+| **Stage 1** | `stage-1` | Tool-calling RAG over static docs (Milvus Lite), dynamic SQLite tools (prices, hours, availability), Pydantic reservation collection, Presidio + spaCy PII guardrails, and Stage 1 evaluation report |
+| **Stage 2** | `stage-2` | Human-in-the-loop **Admin Agent** (`access="internal"` docs + 5% capacity/overlap/watch-list pre-checks) and Bearer-secured **FastAPI Admin Approval API** (`/docs` Swagger UI) |
+| **Stage 3** | `stage-3` | Secured **FastAPI MCP Server** (JSON-RPC 2.0) appending approved bookings (`Name \| Car Number \| Reservation Period \| Approval Time`) with auth, log-injection protection, file locking, and idempotency |
+| **Stage 4** | `stage-4` / `main` | Unified **LangGraph `StateGraph`** orchestration (`chatbot` → `admin_approval` → `mcp_recording`), full integration & concurrent load tests, architecture docs, and GitHub Actions CI |
 
-### Stage 2 — Human-in-the-Loop Admin Agent
-- **Second LangChain Agent (`admin_agent.py`):** Runs SQLite pre-checks (5% drive-up capacity reserve, overlapping plate bookings, watch list) and reads internal approval procedures (`access="internal"`), then drafts a concise **Admin Review Brief** for a human administrator.
-- **Admin Approval REST API (`admin_api.py`):** FastAPI server secured with Bearer-token authentication and interactive Swagger UI (`/docs`).
-- **Customer-Safe Feedback Loop:** Returns polite approve/decline messages to the customer without leaking internal watch-list notes.
+For detailed diagrams, agent/server internals, and production deployment guidance, see **[docs/architecture.md](docs/architecture.md)**.
 
-### Stage 3 — Secured MCP Server for Approved Reservations
-- **FastAPI MCP Server (`mcp_server.py`):** Implements the **Model Context Protocol (JSON-RPC 2.0)** over HTTP (`POST /mcp` supporting `initialize`, `tools/list`, and `tools/call`) with tools `record_approved_reservation` and `list_recorded_reservations`.
-- **ANPR Log Format:** Appends each approved reservation to `data/approved_reservations.txt` in the exact format:
-  `Name | Car Number | Reservation Period | Approval Time`
-- **Security & Reliability:** Bearer-token auth (`secrets.compare_digest`), fixed server-side output path (blocks path traversal), newline/pipe validation (blocks log-line injection), `fcntl.flock` advisory file locking for concurrent writes, and idempotent deduplication.
-- **Automatic Integration:** Once the human admin approves a booking, the Admin Agent / Admin API calls `MCPReservationClient` (`mcp_client.py`) to persist the approved entry automatically.
-
-## Setup
+## Quickstart
 
 ### Prerequisites
 - Python 3.12+
 - [uv](https://docs.astral.sh/uv/)
 - An OpenAI API key
 
-### Install & Initialize
+### 1. Install & Configure
 
 ```bash
-# 1. Install dependencies (includes spaCy en_core_web_sm)
+# Install all dependencies (including spaCy en_core_web_sm)
 uv sync
 
-# 2. Configure environment
+# Create .env (never committed)
 cat <<EOF > .env
 OPENAI_API_KEY=sk-...
 ADMIN_API_TOKEN=dev-admin-token
 MCP_API_TOKEN=dev-mcp-token
 EOF
 
-# 3. Build the Milvus Lite vector index from data/docs/
+# Build the Milvus Lite vector index from data/docs/
 uv run parking-ingest
 
-# 4. Seed the SQLite database (pricing, hours, availability)
+# Seed the SQLite database (pricing, hours, availability, watch list)
 uv run parking-seed
 ```
 
-## Usage
-
-### Running the Full Stage 3 Pipeline (3 terminals)
+### 2. Run the Complete Orchestrated System (3 Terminals)
 
 ```bash
-# Terminal 1: start the secured MCP reservations recording server (port 8002)
+# Terminal 1: Start the secured MCP recording server (port 8002)
 uv run parking-mcp-server
 
-# Terminal 2: start the FastAPI Admin Approval portal (port 8001)
+# Terminal 2: Start the FastAPI Admin Approval portal (port 8001)
 uv run parking-admin-api
-# Open http://127.0.0.1:8001/docs and authorize with Bearer token `dev-admin-token`
+# Open http://127.0.0.1:8001/docs and click Authorize -> Bearer token: dev-admin-token
 
-# Terminal 3: start the customer chatbot
+# Terminal 3: Start the LangGraph-orchestrated customer chatbot
 uv run parking-chatbot
 ```
 
-When a customer books a space and the human admin approves it in Swagger UI, the entry is automatically appended via MCP to `data/approved_reservations.txt`.
+**End-to-end demo flow:**
+1. Ask static & dynamic questions (`"Can I park a van, and how much does an EV space cost?"`).
+2. Test PII guardrails (`"Who do I contact at SkyPark Central if something goes wrong at night?"` — recommends emergency intercom while blocking the planted leak in `data/docs/public/faq.md`).
+3. Make a reservation (`"I want to book an EV space tomorrow 10:00 to 14:00"`) → provide name, surname, plate, and confirm.
+4. LangGraph automatically runs `admin_approval` → open `http://127.0.0.1:8001/docs` → `GET /requests?status=pending` → `POST /requests/1/decision` (`"approved"`).
+5. LangGraph automatically triggers `mcp_recording` → inspect `data/approved_reservations.txt` to see the ANPR entry (`Name | Car Number | Reservation Period | Approval Time`).
 
-### Tests, Lint & Evaluation
+## Testing, Linting & Benchmarks
 
 ```bash
-# Run automated tests (offline, no API calls)
-uv run pytest
+# Automated unit & integration tests (52 tests, offline, zero API cost)
+uv run pytest -v
 
-# Run the linter
-uv run ruff check src/ tests/
+# Linting
+uv run ruff check src/ tests/ eval/
 
-# Run the Stage 1 evaluation suite (writes eval/report.md)
+# Stage 1 RAG, guardrail & live latency evaluation (writes eval/report.md)
 uv run python eval/evaluate.py
+
+# Stage 4 concurrent component & pipeline load tests (writes eval/load-report.md)
+uv run python eval/load_test.py
 ```
+
+### Benchmark Highlights
+
+- **Retrieval & Guardrails** ([eval/report.md](eval/report.md)): **98.1% Recall@3**, **94.4% Precision@1**, **0.972 MRR**, **0 / 4** internal leaks, **100%** planted PII blocked (**0** false positives), **3.8 ms** mean guardrail overhead.
+- **Concurrent Load Tests** ([eval/load-report.md](eval/load-report.md)): **0 errors** across all components — **301 req/s** chatbot orchestration, **192 req/s** Admin API, **641 req/s** MCP server (100/100 intact lines under 10-thread `flock`), **56.5 req/s** full LangGraph pipeline.
 
 ## Project Structure
 
 ```
-data/docs/public/          # Customer-facing markdown docs (includes planted PII test case in faq.md)
+.github/workflows/ci.yml   # GitHub Actions CI (ruff + pytest + load test check)
+data/docs/public/          # Customer-facing markdown docs (planted PII test in faq.md)
 data/docs/internal/        # Staff-only docs (accessible only to Admin Agent)
+docs/architecture.md       # System architecture, Mermaid diagrams, deployment guide
 eval/
-  evaluate.py              # Automated RAG, guardrail, and latency benchmark
-  report.md                # Latest Stage 1 evaluation report
+  evaluate.py              # Stage 1 automated RAG, guardrail, and latency benchmark
+  report.md                # Stage 1 evaluation report
+  load_test.py             # Stage 4 concurrent component & pipeline load test suite
+  load-report.md           # Stage 4 load test report
 src/parking_chatbot/
   config.py                # Shared paths, model names, and API/MCP settings
   vectorstore.py           # Milvus Lite + OpenAIEmbeddings factory
@@ -97,11 +102,12 @@ src/parking_chatbot/
   database.py              # SQLite schema, seed (`parking-seed`), and read-only SQL tools
   reservations.py          # Pydantic booking validation, SQLite persistence & status tool
   guardrails.py            # Microsoft Presidio + spaCy PII detection & redaction
-  agent.py                 # Customer chatbot LLM + tool-calling loop
-  admin_agent.py           # Stage 2 Admin Agent (internal docs, pre-checks, HITL escalation)
+  agent.py                 # Stage 1 customer chatbot LLM + tool-calling loop
+  admin_agent.py           # Stage 2 Admin Agent (internal docs, pre-checks, HITL client)
   admin_api.py             # Stage 2 FastAPI Admin Approval REST API (`parking-admin-api`)
-  mcp_server.py            # Stage 3 Secured FastAPI MCP JSON-RPC 2.0 server (`parking-mcp-server`)
-  mcp_client.py            # Stage 3 MCP HTTP JSON-RPC 2.0 client
-  cli.py                   # Terminal chat interface (`parking-chatbot`)
-tests/                     # pytest unit & integration tests (>= 2 tests per module)
+  mcp_server.py            # Stage 3 Secured FastAPI MCP server (`parking-mcp-server`)
+  mcp_client.py            # Stage 3 MCP JSON-RPC 2.0 HTTP client
+  graph.py                 # Stage 4 LangGraph StateGraph orchestrating all stages
+  cli.py                   # Terminal chat interface wired to LangGraph (`parking-chatbot`)
+tests/                     # 52 pytest unit & integration tests (>= 2 tests per module)
 ```

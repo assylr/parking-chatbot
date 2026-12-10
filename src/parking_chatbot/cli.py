@@ -1,15 +1,17 @@
+import uuid
+
 from dotenv import load_dotenv
 
-from parking_chatbot.agent import build_llm, create_history, run_turn
+from parking_chatbot.graph import build_parking_graph, run_graph_turn
 
 
 def main() -> None:
     load_dotenv()
 
-    llm = build_llm()
-    history = create_history()
+    graph = build_parking_graph()
+    thread_id = str(uuid.uuid4())
 
-    print("Parking Chatbot ready. Type 'exit' or 'quit' to stop.\n")
+    print("Parking Chatbot (LangGraph pipeline) ready. Type 'exit' or 'quit' to stop.\n")
 
     try:
         while True:
@@ -19,8 +21,8 @@ def main() -> None:
             if not user_input:
                 continue
 
-            reply = run_turn(history, user_input, llm)
-            print(f"AI: {reply}\n")
+            result = run_graph_turn(graph, user_input, thread_id=thread_id)
+            print(f"AI: {result['reply']}\n")
     except (KeyboardInterrupt, EOFError):
         print()
 
