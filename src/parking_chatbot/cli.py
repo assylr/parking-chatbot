@@ -1,3 +1,9 @@
+import os
+
+# Silence noisy C++ gRPC/Milvus Lite keepalive logs before pymilvus initializes
+os.environ.setdefault("GRPC_VERBOSITY", "NONE")
+os.environ.setdefault("GLOG_minloglevel", "3")
+
 import uuid
 
 from dotenv import load_dotenv
