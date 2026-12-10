@@ -13,7 +13,7 @@ Course project, also a CV piece. Full requirements: `tech-spec.md` (local only, 
 - Embeddings: OpenAI `text-embedding-3-small`
 - Chunking: split markdown on headings
 - SQL DB (dynamic data: prices, hours, availability): SQLite (`data/parking.db`)
-- Admin channel (Stage 2): TBD — Telegram bot or REST API
+- Admin channel (Stage 2): FastAPI REST API (`admin_api.py`, Bearer-token auth + Swagger UI at `/docs`)
 - PII guardrails: Microsoft Presidio (`presidio-analyzer` + `presidio-anonymizer`) with spaCy `en_core_web_sm` + custom recognizers
 
 ## Commands
@@ -40,7 +40,7 @@ Stage 1 — RAG chatbot
 - [x] M5 PII guardrails + evaluation report (Recall@K, Precision, latency)
 
 Stage 2 — Human-in-the-loop
-- [ ] M6 Admin agent: send reservation request, receive approve/reject
+- [x] M6 Admin agent: send reservation request, receive approve/reject
 
 Stage 3 — MCP
 - [ ] M7 MCP server appends approved bookings to a file: `Name | Car Number | Reservation Period | Approval Time`; secured against unauthorized access
@@ -66,6 +66,7 @@ Record each architectural decision with a one-line "why".
 - **Dynamic data: SQLite + predefined parameterized tools** — prices, opening hours, and live availability change frequently and need exact lookups rather than vector similarity; predefined read-only tools (`get_pricing`, `get_operating_hours`, `check_availability`) avoid SQL injection and schema hallucinations compared to raw Text-to-SQL.
 - **Reservation collection: Pydantic validation + `submit_reservation` tool + SQLite persistence** — enforces SkyPark booking rules (non-empty names, normalized plate, 1h–14d duration, ≤60d ahead) in code rather than relying solely on prompt compliance; stores `pending` bookings in SQLite (never Milvus) ready for Stage 2 admin approval.
 - **PII guardrails: two-stage Presidio + spaCy `en_core_web_sm` filter** — scrubs `PERSON`, `EMAIL_ADDRESS`, `PHONE_NUMBER`, and financial PII from retrieved RAG chunks before the LLM sees them (catching the planted `faq.md` leak), plus a final output safety net on contact/financial PII so customer names in reservation confirmations are preserved; replaces Presidio's default `EmailRecognizer` with an offline regex recognizer to avoid runtime `tldextract` HTTP calls.
+- **Admin HITL channel (Stage 2): FastAPI REST API + second LangChain agent (`admin_agent.py`)** — zero external bot/token setup for grading and CI, interactive Swagger UI (`/docs`) for human approve/reject, Bearer-token auth, and `TestClient` compatibility for offline integration tests; Agent 2 uses `access="internal"` docs + SQLite pre-checks (5% drive-up capacity buffer, plate overlaps, watch list) and never leaks watch-list notes to customers.
 
 ## Layout (planned)
 

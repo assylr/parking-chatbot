@@ -134,6 +134,7 @@ def test_submit_reservation_tool_success_and_error(tmp_path: Path, monkeypatch) 
     monkeypatch.setattr(
         reservations, "save_reservation", lambda req: orig_save(req, db_path=db_path)
     )
+    monkeypatch.setattr(reservations, "_escalate_to_admin", lambda _id: None)
 
     future_start = (datetime.now(tz=UTC) + timedelta(days=2)).strftime("%Y-%m-%d 10:00")
     future_end = (datetime.now(tz=UTC) + timedelta(days=2)).strftime("%Y-%m-%d 14:00")
@@ -163,3 +164,31 @@ def test_submit_reservation_tool_success_and_error(tmp_path: Path, monkeypatch) 
     )
     assert "Invalid reservation details" in bad
     assert "end_time must be after start_time" in bad
+
+
+def test_parse_reservation_id_and_check_status(tmp_path: Path, monkeypatch) -> None:
+    assert reservations.parse_reservation_id("RES-0007") == 7
+    assert reservations.parse_reservation_id("res-12") == 12
+    assert reservations.parse_reservation_id("42") == 42
+    assert reservations.parse_reservation_id("invalid") is None
+
+    db_path = tmp_path / "reservations.db"
+    req = reservations.ReservationRequest(
+        first_name="Bob",
+        surname="Jones",
+        car_number="777ABC02",
+        start_time=datetime(2026, 12, 12, 10, 0, tzinfo=UTC),
+        end_time=datetime(2026, 12, 12, 15, 0, tzinfo=UTC),
+    )
+    saved = reservations.save_reservation(req, db_path=db_path)
+    reservations.update_reservation_decision(
+        saved["id"], "approved", admin_note="Welcome!", db_path=db_path
+    )
+
+    orig_get = reservations.get_reservation
+    monkeypatch.setattr(
+        reservations, "get_reservation", lambda rid: orig_get(rid, db_path=db_path)
+    )
+    status_text = reservations.check_reservation_status.invoke({"reservation_ref": "RES-0001"})
+    assert "APPROVED" in status_text
+    assert "Welcome!" in status_text

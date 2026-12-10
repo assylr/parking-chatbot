@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -12,3 +13,16 @@ SQLITE_DB_PATH = PROJECT_ROOT / "data" / "parking.db"
 CHAT_MODEL = "gpt-4o-mini"
 CHAT_TEMPERATURE = 0.2
 MAX_TOOL_ROUNDS = 5
+
+ADMIN_API_HOST = "127.0.0.1"
+ADMIN_API_PORT = 8001
+ADMIN_POLL_INTERVAL_SECONDS = 1.0
+ADMIN_POLL_TIMEOUT_SECONDS = 30.0
+
+
+def get_admin_api_url() -> str:
+    return os.getenv("ADMIN_API_URL", f"http://{ADMIN_API_HOST}:{ADMIN_API_PORT}")
+
+
+def get_admin_api_token() -> str:
+    return os.getenv("ADMIN_API_TOKEN", "dev-admin-token")

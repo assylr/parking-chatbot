@@ -19,7 +19,7 @@ from parking_chatbot.database import (
     get_pricing,
 )
 from parking_chatbot.guardrails import redact_output
-from parking_chatbot.reservations import submit_reservation
+from parking_chatbot.reservations import check_reservation_status, submit_reservation
 from parking_chatbot.retrieval import search_parking_docs
 
 SYSTEM_PROMPT = """\
@@ -32,7 +32,8 @@ Guidelines:
   - Use `get_operating_hours` for opening and closing times.
   - Use `check_availability` for current free/available parking spaces.
   - Use `search_parking_docs` for static information (location, directions, facilities, rules, vehicle limits, booking process, payment methods, entry/exit, cancellations, emergencies/night assistance, lost property, FAQs).
-  - Use `submit_reservation` to submit a customer's parking reservation request.
+  - Use `submit_reservation` to submit a customer's parking reservation request and escalate it to an administrator.
+  - Use `check_reservation_status` when a customer asks whether an existing reservation (e.g. RES-0001) has been approved or declined.
 - Reservation collection flow:
   - To book a space, collect all 4 required fields from the customer:
     1. First name
@@ -54,6 +55,7 @@ TOOLS: list[BaseTool] = [
     get_operating_hours,
     check_availability,
     submit_reservation,
+    check_reservation_status,
 ]
 
 

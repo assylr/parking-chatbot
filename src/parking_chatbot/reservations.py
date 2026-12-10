@@ -27,11 +27,21 @@ CREATE TABLE IF NOT EXISTS reservations (
     end_time TEXT NOT NULL,
     space_type TEXT NOT NULL DEFAULT 'standard',
     status TEXT NOT NULL DEFAULT 'pending',
+    admin_brief TEXT NOT NULL DEFAULT '',
     admin_note TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     decided_at TEXT
 );
+
+CREATE TABLE IF NOT EXISTS watch_list (
+    car_number TEXT PRIMARY KEY,
+    reason TEXT NOT NULL
+);
 """
+
+SEED_WATCH_LIST = [
+    ("BAD 000", "Three or more no-shows in the last 6 months"),
+]
 
 
 class ReservationRequest(BaseModel):
@@ -122,6 +132,15 @@ def _connect(db_path: Path) -> sqlite3.Connection:
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.executescript(RESERVATIONS_SCHEMA_SQL)
+    # Migrate older Stage 1 databases that lack the `admin_brief` column
+    cols = {row["name"] for row in conn.execute("PRAGMA table_info(reservations)").fetchall()}
+    if "admin_brief" not in cols:
+        conn.execute("ALTER TABLE reservations ADD COLUMN admin_brief TEXT NOT NULL DEFAULT ''")
+    if conn.execute("SELECT COUNT(*) FROM watch_list").fetchone()[0] == 0:
+        conn.executemany(
+            "INSERT OR IGNORE INTO watch_list (car_number, reason) VALUES (?, ?)",
+            SEED_WATCH_LIST,
+        )
     return conn
 
 
@@ -167,6 +186,109 @@ def get_reservation(
     return dict(row) if row else None
 
 
+def list_reservations(
+    status: str | None = None, db_path: Path = SQLITE_DB_PATH
+) -> list[dict[str, Any]]:
+    """Return reservations, optionally filtered by status ('pending'|'approved'|'rejected')."""
+    with _connect(db_path) as conn:
+        if status:
+            rows = conn.execute(
+                "SELECT * FROM reservations WHERE status = ? ORDER BY id DESC",
+                (status.strip().lower(),),
+            ).fetchall()
+        else:
+            rows = conn.execute("SELECT * FROM reservations ORDER BY id DESC").fetchall()
+    return [dict(row) for row in rows]
+
+
+def save_admin_brief(
+    reservation_id: int, brief: str, db_path: Path = SQLITE_DB_PATH
+) -> dict[str, Any] | None:
+    """Attach the Admin Agent's review brief to a reservation and return the updated row."""
+    with _connect(db_path) as conn:
+        conn.execute(
+            "UPDATE reservations SET admin_brief = ? WHERE id = ?",
+            (brief, reservation_id),
+        )
+        row = conn.execute(
+            "SELECT * FROM reservations WHERE id = ?", (reservation_id,)
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def update_reservation_decision(
+    reservation_id: int,
+    decision: Literal["approved", "rejected"],
+    admin_note: str = "",
+    db_path: Path = SQLITE_DB_PATH,
+    now: datetime | None = None,
+) -> dict[str, Any] | None:
+    """Record the human administrator's approve/reject decision in SQLite."""
+    decided_at = (now or datetime.now(tz=UTC)).strftime("%Y-%m-%d %H:%M:%S")
+    with _connect(db_path) as conn:
+        conn.execute(
+            """
+            UPDATE reservations
+            SET status = ?, admin_note = ?, decided_at = ?
+            WHERE id = ?
+            """,
+            (decision, admin_note.strip(), decided_at, reservation_id),
+        )
+        row = conn.execute(
+            "SELECT * FROM reservations WHERE id = ?", (reservation_id,)
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def find_overlapping_reservations(
+    car_number: str,
+    start_time: str,
+    end_time: str,
+    exclude_id: int | None = None,
+    db_path: Path = SQLITE_DB_PATH,
+) -> list[dict[str, Any]]:
+    """Find non-rejected reservations for the same plate overlapping [start_time, end_time]."""
+    normalized_plate = re.sub(r"\s+", " ", car_number.strip().upper())
+    with _connect(db_path) as conn:
+        if exclude_id is not None:
+            rows = conn.execute(
+                """
+                SELECT * FROM reservations
+                WHERE car_number = ?
+                  AND id != ?
+                  AND status != 'rejected'
+                  AND start_time < ?
+                  AND end_time > ?
+                """,
+                (normalized_plate, exclude_id, end_time, start_time),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT * FROM reservations
+                WHERE car_number = ?
+                  AND status != 'rejected'
+                  AND start_time < ?
+                  AND end_time > ?
+                """,
+                (normalized_plate, end_time, start_time),
+            ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def check_watch_list(
+    car_number: str, db_path: Path = SQLITE_DB_PATH
+) -> dict[str, Any] | None:
+    """Return the watch-list entry for `car_number`, or None if clear."""
+    normalized_plate = re.sub(r"\s+", " ", car_number.strip().upper())
+    with _connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT car_number, reason FROM watch_list WHERE car_number = ?",
+            (normalized_plate,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
 def format_reservation_ref(reservation_id: int) -> str:
     return f"RES-{reservation_id:04d}"
 
@@ -178,6 +300,20 @@ def _format_validation_error(err: ValidationError) -> str:
         msg = item["msg"]
         parts.append(f"{loc}: {msg}" if loc else msg)
     return "Invalid reservation details — " + "; ".join(parts)
+
+
+def _escalate_to_admin(reservation_id: int) -> str | None:
+    """Hand off a saved reservation to the Stage 2 Admin Agent."""
+    from parking_chatbot.admin_agent import escalate_reservation
+
+    result = escalate_reservation(reservation_id)
+    return result.customer_message
+
+
+def parse_reservation_id(reference: str) -> int | None:
+    """Parse 'RES-0001' or '1' into integer ID 1, or None if invalid."""
+    match = re.fullmatch(r"(?:RES-)?0*(\d+)", reference.strip().upper())
+    return int(match.group(1)) if match else None
 
 
 @tool
@@ -216,6 +352,10 @@ def submit_reservation(
         return f"Invalid reservation details — {exc}"
 
     saved = save_reservation(req)
+    escalated_message = _escalate_to_admin(saved["id"])
+    if escalated_message:
+        return escalated_message
+
     ref = format_reservation_ref(saved["id"])
     return (
         f"Reservation request submitted (Reference: {ref}, Status: pending admin approval).\n"
@@ -226,3 +366,20 @@ def submit_reservation(
         "A team member will review your request shortly. "
         "Your booking is not guaranteed until confirmed."
     )
+
+
+@tool
+def check_reservation_status(reservation_ref: str) -> str:
+    """Check the current approval status of a reservation (e.g. 'RES-0001' or '1')."""
+    from parking_chatbot.admin_agent import format_customer_decision
+
+    reservation_id = parse_reservation_id(reservation_ref)
+    if reservation_id is None:
+        return (
+            f"Invalid reservation reference {reservation_ref!r}. "
+            "Please provide a reference like 'RES-0001'."
+        )
+    row = get_reservation(reservation_id)
+    if row is None:
+        return f"No reservation found with reference {format_reservation_ref(reservation_id)}."
+    return format_customer_decision(row)
