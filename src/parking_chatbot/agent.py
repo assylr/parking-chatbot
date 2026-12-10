@@ -33,7 +33,7 @@ Guidelines:
   - Use `check_availability` for current free/available parking spaces.
   - Use `search_parking_docs` for static information (location, directions, facilities, rules, vehicle limits, booking process, payment methods, entry/exit, cancellations, emergencies/night assistance, lost property, FAQs).
   - Use `submit_reservation` to submit a customer's parking reservation request and escalate it to an administrator.
-  - Use `check_reservation_status` when a customer asks whether an existing reservation (e.g. RES-0001) has been approved or declined.
+  - Use `check_reservation_status` when a customer asks whether an existing reservation has been approved or declined (accepts reference ID like `RES-0001` OR their vehicle licence plate; if they only give their name, politely ask for their licence plate or reference ID for privacy).
 - Reservation collection flow:
   - To book a space, collect all 4 required fields from the customer:
     1. First name

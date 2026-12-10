@@ -292,6 +292,19 @@ def check_watch_list(
     return dict(row) if row else None
 
 
+def find_reservations_by_plate(
+    car_number: str, db_path: Path = SQLITE_DB_PATH, limit: int = 3
+) -> list[dict[str, Any]]:
+    """Return the most recent reservations matching a normalized licence plate."""
+    normalized_plate = re.sub(r"\s+", " ", car_number.strip().upper())
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT * FROM reservations WHERE car_number = ? ORDER BY id DESC LIMIT ?",
+            (normalized_plate, limit),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def format_reservation_ref(reservation_id: int) -> str:
     return f"RES-{reservation_id:04d}"
 
@@ -396,17 +409,41 @@ def submit_reservation(
 
 
 @tool
-def check_reservation_status(reservation_ref: str) -> str:
-    """Check the current approval status of a reservation (e.g. 'RES-0001' or '1')."""
+def check_reservation_status(
+    reservation_ref: str | None = None,
+    car_number: str | None = None,
+) -> str:
+    """Check the approval status of a reservation by reference ID or licence plate.
+
+    Provide either:
+    - reservation_ref: e.g. 'RES-0001' or '1'
+    - car_number: vehicle licence plate, e.g. 'AB12 CDE' or '777ABC02'
+    For privacy, lookup by customer name alone is not supported.
+    """
     from parking_chatbot.admin_agent import format_customer_decision
 
-    reservation_id = parse_reservation_id(reservation_ref)
-    if reservation_id is None:
-        return (
-            f"Invalid reservation reference {reservation_ref!r}. "
-            "Please provide a reference like 'RES-0001'."
-        )
-    row = get_reservation(reservation_id)
-    if row is None:
-        return f"No reservation found with reference {format_reservation_ref(reservation_id)}."
-    return format_customer_decision(row)
+    if reservation_ref:
+        reservation_id = parse_reservation_id(reservation_ref)
+        if reservation_id is None:
+            return (
+                f"Invalid reservation reference {reservation_ref!r}. "
+                "Please provide a reference like 'RES-0001' or your vehicle licence plate."
+            )
+        row = get_reservation(reservation_id)
+        if row is None:
+            return (
+                f"No reservation found with reference "
+                f"{format_reservation_ref(reservation_id)}."
+            )
+        return format_customer_decision(row)
+
+    if car_number:
+        matches = find_reservations_by_plate(car_number)
+        if not matches:
+            return f"No reservations found for licence plate {car_number.strip().upper()!r}."
+        return "\n\n---\n\n".join(format_customer_decision(row) for row in matches)
+
+    return (
+        "Please provide either your reservation reference (e.g. 'RES-0001') "
+        "or your vehicle licence plate so I can check your booking status."
+    )

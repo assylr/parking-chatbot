@@ -186,9 +186,30 @@ def test_parse_reservation_id_and_check_status(tmp_path: Path, monkeypatch) -> N
     )
 
     orig_get = reservations.get_reservation
+    orig_find = reservations.find_reservations_by_plate
     monkeypatch.setattr(
         reservations, "get_reservation", lambda rid: orig_get(rid, db_path=db_path)
     )
-    status_text = reservations.check_reservation_status.invoke({"reservation_ref": "RES-0001"})
-    assert "APPROVED" in status_text
-    assert "Welcome!" in status_text
+    monkeypatch.setattr(
+        reservations,
+        "find_reservations_by_plate",
+        lambda plate: orig_find(plate, db_path=db_path),
+    )
+
+    status_by_ref = reservations.check_reservation_status.invoke(
+        {"reservation_ref": "RES-0001"}
+    )
+    assert "APPROVED" in status_by_ref
+    assert "Welcome!" in status_by_ref
+
+    status_by_plate = reservations.check_reservation_status.invoke(
+        {"car_number": " 777abc02 "}
+    )
+    assert "APPROVED" in status_by_plate
+    assert "RES-0001" in status_by_plate
+
+    missing_plate = reservations.check_reservation_status.invoke({"car_number": "ZZ99 999"})
+    assert "No reservations found" in missing_plate
+
+    missing_both = reservations.check_reservation_status.invoke({})
+    assert "licence plate" in missing_both
