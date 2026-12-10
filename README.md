@@ -65,7 +65,7 @@ uv run parking-chatbot
 ## Testing, Linting & Benchmarks
 
 ```bash
-# Automated unit & integration tests (53 tests, offline, zero API cost)
+# Automated unit & integration tests (57 tests, offline, zero API cost)
 uv run pytest -v
 
 # Linting
@@ -112,5 +112,5 @@ src/parking_chatbot/
   mcp_client.py            # Stage 3 MCP JSON-RPC 2.0 HTTP client
   graph.py                 # Stage 4 LangGraph StateGraph orchestrating all stages
   cli.py                   # Terminal chat interface wired to LangGraph (`parking-chatbot`)
-tests/                     # 53 pytest unit & integration tests (>= 2 tests per module)
+tests/                     # 57 pytest unit & integration tests (>= 2 tests per module)
 ```

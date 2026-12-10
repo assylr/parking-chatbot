@@ -60,3 +60,17 @@ def test_sql_tools_format_results_and_handle_invalid_filters(tmp_path: Path, mon
 
     assert "5 of 24 spaces available" in database.check_availability.invoke({"space_type": "ev"})
     assert "Valid space types" in database.check_availability.invoke({"space_type": "truck"})
+
+
+def test_ensure_db_recovers_when_reservations_created_db_first(tmp_path: Path) -> None:
+    """Regression: opening reservations before parking-seed must not break pricing queries."""
+    from parking_chatbot import reservations
+
+    db_path = tmp_path / "fresh.db"
+    # Creates db_path containing only `reservations` and `watch_list`
+    assert reservations.list_reservations(db_path=db_path) == []
+
+    # Now database queries must still create & seed `pricing`, `operating_hours`, `availability`
+    pricing = database.query_pricing("ev", db_path=db_path)
+    assert len(pricing) == 1
+    assert pricing[0]["hourly_rate"] == 4.50

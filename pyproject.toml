@@ -1,7 +1,7 @@
 [project]
 name = "parking-chatbot"
 version = "0.1.0"
-description = "Add your description here"
+description = "Parking reservation chatbot with RAG, SQLite tools, HITL admin dashboard, MCP server, and LangGraph orchestration"
 readme = "README.md"
 authors = [
     { name = "Assyl Rakhmashev", email = "assylrakhmashev@gmail.com" }

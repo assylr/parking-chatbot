@@ -398,7 +398,8 @@
     function esc(str) {
       return String(str ?? "")
         .replace(/&/g, "&amp;").replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        .replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
     }
 
     function toast(msg) {
@@ -423,7 +424,15 @@
       }
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) {
-        throw new Error(data.detail || `Request failed (${resp.status})`);
+        let msg = `Request failed (${resp.status})`;
+        if (typeof data.detail === "string") {
+          msg = data.detail;
+        } else if (Array.isArray(data.detail)) {
+          msg = data.detail
+            .map(e => `${(e.loc || []).slice(-1)[0] || "field"}: ${e.msg || "invalid"}`)
+            .join("; ");
+        }
+        throw new Error(msg);
       }
       return data;
     }
@@ -466,8 +475,17 @@
       loadApprovedLog();
       clearInterval(pollTimer);
       pollTimer = setInterval(() => {
-        if (currentTab === "reservations") loadReservations();
-        else if (currentTab === "anpr") loadApprovedLog();
+        if (currentTab === "reservations") {
+          const active = document.activeElement;
+          const list = document.getElementById("reservations-list");
+          // Pause auto-rerender while admin is typing or selecting a decline reason
+          if (active && list && list.contains(active) && ["INPUT", "SELECT", "TEXTAREA"].includes(active.tagName)) {
+            return;
+          }
+          loadReservations();
+        } else if (currentTab === "anpr") {
+          loadApprovedLog();
+        }
       }, 3000);
     }
 

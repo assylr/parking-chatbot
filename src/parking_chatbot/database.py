@@ -78,19 +78,20 @@ def init_db(db_path: Path = SQLITE_DB_PATH, reset: bool = False) -> None:
 
         if conn.execute("SELECT COUNT(*) FROM pricing").fetchone()[0] == 0:
             conn.executemany(
-                "INSERT INTO pricing (space_type, hourly_rate, daily_max, currency) "
+                "INSERT OR IGNORE INTO pricing (space_type, hourly_rate, daily_max, currency) "
                 "VALUES (?, ?, ?, ?)",
                 SEED_PRICING,
             )
         if conn.execute("SELECT COUNT(*) FROM operating_hours").fetchone()[0] == 0:
             conn.executemany(
-                "INSERT INTO operating_hours (day_of_week, open_time, close_time, notes) "
+                "INSERT OR IGNORE INTO operating_hours (day_of_week, open_time, close_time, notes) "
                 "VALUES (?, ?, ?, ?)",
                 SEED_HOURS,
             )
         if conn.execute("SELECT COUNT(*) FROM availability").fetchone()[0] == 0:
             conn.executemany(
-                "INSERT INTO availability (space_type, total_spaces, available_spaces, level) "
+                "INSERT OR IGNORE INTO availability "
+                "(space_type, total_spaces, available_spaces, level) "
                 "VALUES (?, ?, ?, ?)",
                 SEED_AVAILABILITY,
             )
@@ -98,6 +99,13 @@ def init_db(db_path: Path = SQLITE_DB_PATH, reset: bool = False) -> None:
 
 def _ensure_db(db_path: Path) -> None:
     if not db_path.exists():
+        init_db(db_path)
+        return
+    with _connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='pricing'"
+        ).fetchone()
+    if row is None:
         init_db(db_path)
 
 
@@ -302,7 +310,10 @@ def check_availability(space_type: str | None = None) -> str:
 
 def main() -> None:
     """Reset and seed the SQLite database (`uv run parking-seed`)."""
+    from parking_chatbot.reservations import reset_watch_list
+
     init_db(reset=True)
+    reset_watch_list()
     print(f"Seeded SQLite database at {SQLITE_DB_PATH}")
 
 

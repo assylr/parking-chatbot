@@ -213,3 +213,38 @@ def test_parse_reservation_id_and_check_status(tmp_path: Path, monkeypatch) -> N
 
     missing_both = reservations.check_reservation_status.invoke({})
     assert "licence plate" in missing_both
+
+
+def test_reservation_rejects_log_injection_in_names() -> None:
+    """Regression: names containing newlines or '|' must be rejected at ingress."""
+    for bad_name in ("Alice\nBob", "Alice | Admin"):
+        with pytest.raises(ValidationError, match="newline or '\\|'"):
+            reservations.ReservationRequest(
+                first_name=bad_name,
+                surname="Smith",
+                car_number="AB12 CDE",
+                start_time=datetime(2026, 12, 11, 9, 0, tzinfo=UTC),
+                end_time=datetime(2026, 12, 11, 12, 0, tzinfo=UTC),
+            )
+
+
+def test_watch_list_deletion_stays_empty_and_decision_is_atomic(tmp_path: Path) -> None:
+    """Regression: removing the last watch-list entry must not resurrect BAD 000."""
+    db_path = tmp_path / "wl.db"
+    initial = reservations.list_watch_list(db_path=db_path)
+    assert [row["car_number"] for row in initial] == ["BAD 000"]
+
+    assert reservations.remove_watch_list_entry("BAD 000", db_path=db_path) is True
+    assert reservations.list_watch_list(db_path=db_path) == []
+
+    # Atomic decision: second update on non-pending booking returns None
+    req = reservations.ReservationRequest(
+        first_name="Alice",
+        surname="Smith",
+        car_number="AB12 CDE",
+        start_time=datetime(2026, 12, 12, 10, 0, tzinfo=UTC),
+        end_time=datetime(2026, 12, 12, 14, 0, tzinfo=UTC),
+    )
+    res_id = reservations.save_reservation(req, db_path=db_path)["id"]
+    assert reservations.update_reservation_decision(res_id, "approved", db_path=db_path) is not None
+    assert reservations.update_reservation_decision(res_id, "rejected", db_path=db_path) is None

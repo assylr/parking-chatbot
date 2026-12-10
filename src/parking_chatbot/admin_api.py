@@ -1,3 +1,4 @@
+import logging
 import secrets
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -39,6 +40,7 @@ from parking_chatbot.reservations import (
 
 DASHBOARD_HTML_PATH = Path(__file__).resolve().parent / "static" / "admin_dashboard.html"
 TIME_HHMM_PATTERN = r"^(?:[01]\d|2[0-3]):[0-5]\d$"
+logger = logging.getLogger(__name__)
 
 
 class EscalationPayload(BaseModel):
@@ -130,7 +132,7 @@ def create_admin_app(
         creds: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
     ) -> None:
         expected = api_token if api_token is not None else get_admin_api_token()
-        if creds is None or not secrets.compare_digest(creds.credentials, expected):
+        if not expected or creds is None or not secrets.compare_digest(creds.credentials, expected):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid or missing admin Bearer token.",
@@ -221,9 +223,22 @@ def create_admin_app(
             admin_note=payload.reason,
             db_path=db_path,
         )
-        assert updated is not None
+        if updated is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Reservation {format_reservation_ref(reservation_id)} "
+                    "was already decided."
+                ),
+            )
         if payload.decision == "approved" and (mcp_client is not None or auto_record_mcp):
-            record_reservation_via_mcp(updated, client=mcp_client)
+            ok, msg = record_reservation_via_mcp(updated, client=mcp_client)
+            if not ok:
+                logger.warning(
+                    "MCP recording failed for %s: %s",
+                    format_reservation_ref(reservation_id),
+                    msg,
+                )
         return _to_response(updated)
 
     # --- Live dynamic operations management endpoints ---

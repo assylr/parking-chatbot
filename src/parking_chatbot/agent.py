@@ -11,6 +11,7 @@ from langchain_core.messages import (
 from langchain_core.runnables import Runnable
 from langchain_core.tools import BaseTool
 from langchain_openai import ChatOpenAI
+from pydantic import ValidationError
 
 from parking_chatbot.config import CHAT_MODEL, CHAT_TEMPERATURE, MAX_TOOL_ROUNDS
 from parking_chatbot.database import (
@@ -105,7 +106,10 @@ def run_turn(
             if name not in tools_by_name:
                 tool_result = f"Unknown tool: {name}"
             else:
-                tool_result = str(tools_by_name[name].invoke(args))
+                try:
+                    tool_result = str(tools_by_name[name].invoke(args))
+                except (ValidationError, ValueError, TypeError) as exc:
+                    tool_result = f"Tool argument error for '{name}': {exc}"
 
             history.append(ToolMessage(content=tool_result, tool_call_id=call_id))
 

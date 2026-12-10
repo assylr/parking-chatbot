@@ -32,4 +32,4 @@ jobs:
         run: uv run --no-sync pytest -v
 
       - name: Run offline load test sanity check
-        run: uv run --no-sync python eval/load_test.py
+        run: uv run --no-sync python eval/load_test.py --no-write

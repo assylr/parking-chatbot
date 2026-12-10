@@ -173,7 +173,7 @@ def create_mcp_app(
         creds: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
     ) -> None:
         expected = api_token if api_token is not None else get_mcp_api_token()
-        if creds is None or not secrets.compare_digest(creds.credentials, expected):
+        if not expected or creds is None or not secrets.compare_digest(creds.credentials, expected):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid or missing MCP Bearer token.",
@@ -204,7 +204,13 @@ def create_mcp_app(
 
         if request.method == "tools/call":
             tool_name = request.params.get("name")
-            arguments = request.params.get("arguments") or {}
+            arguments = request.params.get("arguments")
+            if arguments is None:
+                arguments = {}
+            if not isinstance(arguments, dict):
+                return _rpc_error(
+                    request.id, -32602, "Tool 'arguments' must be a JSON object."
+                )
 
             if tool_name == "record_approved_reservation":
                 try:

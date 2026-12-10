@@ -100,3 +100,25 @@ def test_run_turn_redacts_contact_pii_in_final_reply() -> None:
     assert "leak@mailbox.example" not in reply
     assert "[REDACTED_PHONE]" in reply
     assert "[REDACTED_EMAIL]" in reply
+
+
+def test_run_turn_handles_malformed_tool_args_without_crashing() -> None:
+    """Regression: malformed LLM tool arguments feed an error ToolMessage back."""
+    llm = FakeLLM(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {"name": "dummy_search", "args": {"wrong_key": 123}, "id": "call_bad"}
+                ],
+            ),
+            AIMessage(content="Let me re-check that for you."),
+        ]
+    )
+    history = create_history()
+
+    reply = run_turn(history, "Search something", llm, tools=[dummy_search])
+
+    assert reply == "Let me re-check that for you."
+    tool_messages = [m for m in history if isinstance(m, ToolMessage)]
+    assert "Tool argument error" in tool_messages[0].content

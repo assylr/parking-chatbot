@@ -33,6 +33,14 @@ def test_admin_api_health_and_auth_enforcement(tmp_path: Path) -> None:
         == 401
     )
 
+    # Regression: empty configured token must never grant access
+    empty_tok_app = create_admin_app(db_path=tmp_path / "empty.db", api_token="")
+    empty_client = TestClient(empty_tok_app)
+    assert (
+        empty_client.get("/requests", headers={"Authorization": "Bearer "}).status_code
+        == 401
+    )
+
 
 def test_admin_api_submit_list_and_approve_flow(tmp_path: Path) -> None:
     db_path = tmp_path / "admin.db"

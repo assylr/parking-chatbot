@@ -23,6 +23,31 @@ def test_mcp_server_enforces_bearer_auth(tmp_path: Path) -> None:
         == 401
     )
 
+    # Regression: empty configured token must never grant access
+    empty_client = TestClient(
+        create_mcp_app(output_file=tmp_path / "empty.txt", api_token="")
+    )
+    assert (
+        empty_client.post(
+            "/mcp", json=payload, headers={"Authorization": "Bearer "}
+        ).status_code
+        == 401
+    )
+
+    # Regression: non-dict arguments return JSON-RPC -32602 instead of HTTP 500
+    bad_args = client.post(
+        "/mcp",
+        json={
+            "jsonrpc": "2.0",
+            "id": 9,
+            "method": "tools/call",
+            "params": {"name": "record_approved_reservation", "arguments": ["bad"]},
+        },
+        headers=AUTH,
+    )
+    assert bad_args.status_code == 200
+    assert bad_args.json()["error"]["code"] == -32602
+
 
 def test_mcp_initialize_list_and_record_format(tmp_path: Path) -> None:
     out_file = tmp_path / "approved.txt"

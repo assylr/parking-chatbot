@@ -4,7 +4,9 @@ Run via:
     uv run --no-sync python eval/load_test.py
 """
 
+import argparse
 import statistics
+import sys
 import tempfile
 import threading
 import time
@@ -70,32 +72,41 @@ class FastAdminLLM:
 def bench_chatbot_dialogue(n_requests: int = 60, workers: int = 8) -> LoadResult:
     # Warm up Presidio + spaCy once before measuring steady-state load
     redact_output("warmup")
-    compiled = graph.build_parking_graph(customer_llm=DeterministicChatbotLLM())
 
-    latencies: list[float] = []
-    errors = 0
-    lock = threading.Lock()
+    with tempfile.TemporaryDirectory() as tmp:
+        db_path = Path(tmp) / "load_chat.db"
+        database.init_db(db_path)
+        orig_query = database.query_pricing
+        database.query_pricing = lambda s=None: orig_query(s, db_path=db_path)
 
-    def run_one(i: int) -> None:
-        nonlocal errors
-        t0 = time.perf_counter()
         try:
-            res = graph.run_graph_turn(
-                compiled, "How much does EV parking cost?", thread_id=f"load-{i}"
-            )
-            assert "$4.50" in res["reply"]
-        except Exception:  # noqa: BLE001
-            with lock:
-                errors += 1
-        finally:
-            elapsed = (time.perf_counter() - t0) * 1000
-            with lock:
-                latencies.append(elapsed)
+            compiled = graph.build_parking_graph(customer_llm=DeterministicChatbotLLM())
+            latencies: list[float] = []
+            errors = 0
+            lock = threading.Lock()
 
-    t_start = time.perf_counter()
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        list(pool.map(run_one, range(n_requests)))
-    total_s = time.perf_counter() - t_start
+            def run_one(i: int) -> None:
+                nonlocal errors
+                t0 = time.perf_counter()
+                try:
+                    res = graph.run_graph_turn(
+                        compiled, "How much does EV parking cost?", thread_id=f"load-{i}"
+                    )
+                    assert "$4.50" in res["reply"]
+                except Exception:  # noqa: BLE001
+                    with lock:
+                        errors += 1
+                finally:
+                    elapsed = (time.perf_counter() - t0) * 1000
+                    with lock:
+                        latencies.append(elapsed)
+
+            t_start = time.perf_counter()
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                list(pool.map(run_one, range(n_requests)))
+            total_s = time.perf_counter() - t_start
+        finally:
+            database.query_pricing = orig_query
 
     return LoadResult(
         component="Chatbot Dialogue (LangGraph + SQLite + Presidio)",
@@ -213,8 +224,8 @@ def bench_mcp_server(n_requests: int = 100, workers: int = 10) -> LoadResult:
         total_s = time.perf_counter() - t_start
 
         lines = read_reservation_lines(out_file)
-        integrity_ok = len(lines) == n_requests and all(line.count(" | ") == 3 for line in lines)
-        if not integrity_ok:
+        intact = sum(1 for line in lines if line.count(" | ") == 3)
+        if intact != n_requests:
             errors += 1
 
     return LoadResult(
@@ -224,7 +235,7 @@ def bench_mcp_server(n_requests: int = 100, workers: int = 10) -> LoadResult:
         errors=errors,
         total_seconds=total_s,
         latencies_ms=latencies,
-        notes=f"Verified {n_requests}/{n_requests} intact ANPR lines under 10-thread locking.",
+        notes=f"Verified {intact}/{n_requests} intact ANPR lines under {workers}-thread locking.",
     )
 
 
@@ -334,7 +345,8 @@ def bench_orchestrated_pipeline(n_requests: int = 20, workers: int = 5) -> LoadR
             total_s = time.perf_counter() - t_start
 
             lines = read_reservation_lines(out_file)
-            if len(lines) != n_requests:
+            recorded_count = len(lines)
+            if recorded_count != n_requests:
                 errors += 1
         finally:
             reservations.save_reservation = orig_save
@@ -347,7 +359,7 @@ def bench_orchestrated_pipeline(n_requests: int = 20, workers: int = 5) -> LoadR
         errors=errors,
         total_seconds=total_s,
         latencies_ms=latencies,
-        notes=f"All {n_requests} end-to-end bookings approved and recorded via MCP.",
+        notes=f"{recorded_count}/{n_requests} end-to-end bookings approved and recorded via MCP.",
     )
 
 
@@ -396,6 +408,14 @@ def render_report(results: list[LoadResult]) -> str:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Run Stage 4 component load tests.")
+    parser.add_argument(
+        "--no-write",
+        action="store_true",
+        help="Print report without overwriting eval/load-report.md (useful in CI).",
+    )
+    args = parser.parse_args()
+
     print("Running Stage 4 component load tests...")
     results = [
         bench_chatbot_dialogue(),
@@ -404,10 +424,16 @@ def main() -> None:
         bench_orchestrated_pipeline(),
     ]
     report = render_report(results)
-    out_path = PROJECT_ROOT / "eval" / "load-report.md"
-    out_path.write_text(report, encoding="utf-8")
-    print(f"\nWrote load test report to {out_path}\n")
+    if not args.no_write:
+        out_path = PROJECT_ROOT / "eval" / "load-report.md"
+        out_path.write_text(report, encoding="utf-8")
+        print(f"\nWrote load test report to {out_path}\n")
     print(report)
+
+    total_errors = sum(r.errors for r in results)
+    if total_errors > 0:
+        print(f"LOAD TEST FAILED with {total_errors} error(s).", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

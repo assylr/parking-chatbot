@@ -19,6 +19,7 @@ MAX_RESERVATION_DAYS = 14
 MAX_ADVANCE_DAYS = 60
 
 PLATE_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9 -]{1,14}$")
+FORBIDDEN_NAME_CHARS = re.compile(r"[\r\n|]")
 
 RESERVATIONS_SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS reservations (
@@ -60,6 +61,8 @@ class ReservationRequest(BaseModel):
     @field_validator("first_name", "surname")
     @classmethod
     def strip_non_empty(cls, value: str) -> str:
+        if FORBIDDEN_NAME_CHARS.search(value):
+            raise ValueError("must not contain newline or '|' characters")
         cleaned = value.strip()
         if not cleaned:
             raise ValueError("must not be empty")
@@ -134,17 +137,34 @@ def _connect(db_path: Path) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
+    watch_table_existed = (
+        conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='watch_list'"
+        ).fetchone()
+        is not None
+    )
     conn.executescript(RESERVATIONS_SCHEMA_SQL)
     # Migrate older Stage 1 databases that lack the `admin_brief` column
     cols = {row["name"] for row in conn.execute("PRAGMA table_info(reservations)").fetchall()}
     if "admin_brief" not in cols:
         conn.execute("ALTER TABLE reservations ADD COLUMN admin_brief TEXT NOT NULL DEFAULT ''")
-    if conn.execute("SELECT COUNT(*) FROM watch_list").fetchone()[0] == 0:
+    # Seed default watch-list entry ONLY on initial table creation (so admins can empty it)
+    if not watch_table_existed:
         conn.executemany(
             "INSERT OR IGNORE INTO watch_list (car_number, reason) VALUES (?, ?)",
             SEED_WATCH_LIST,
         )
     return conn
+
+
+def reset_watch_list(db_path: Path = SQLITE_DB_PATH) -> None:
+    """Reset the watch_list table back to default seed rows (used by `parking-seed`)."""
+    with _connect(db_path) as conn:
+        conn.execute("DELETE FROM watch_list")
+        conn.executemany(
+            "INSERT OR IGNORE INTO watch_list (car_number, reason) VALUES (?, ?)",
+            SEED_WATCH_LIST,
+        )
 
 
 def save_reservation(
@@ -226,17 +246,22 @@ def update_reservation_decision(
     db_path: Path = SQLITE_DB_PATH,
     now: datetime | None = None,
 ) -> dict[str, Any] | None:
-    """Record the human administrator's approve/reject decision in SQLite."""
+    """Atomically record the human admin's approve/reject decision for a pending booking.
+
+    Returns None if the reservation does not exist or was already decided.
+    """
     decided_at = (now or datetime.now(tz=UTC)).strftime("%Y-%m-%d %H:%M:%S")
     with _connect(db_path) as conn:
-        conn.execute(
+        cur = conn.execute(
             """
             UPDATE reservations
             SET status = ?, admin_note = ?, decided_at = ?
-            WHERE id = ?
+            WHERE id = ? AND status = 'pending'
             """,
             (decision, admin_note.strip(), decided_at, reservation_id),
         )
+        if cur.rowcount == 0:
+            return None
         row = conn.execute(
             "SELECT * FROM reservations WHERE id = ?", (reservation_id,)
         ).fetchone()

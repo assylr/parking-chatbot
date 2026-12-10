@@ -16,6 +16,7 @@ from langchain_core.messages import (
 from langchain_core.runnables import Runnable
 from langchain_core.tools import BaseTool, tool
 from langchain_openai import ChatOpenAI
+from pydantic import ValidationError
 
 from parking_chatbot.config import (
     ADMIN_POLL_INTERVAL_SECONDS,
@@ -197,7 +198,10 @@ def draft_admin_brief(
             if name not in tools_by_name:
                 tool_result = f"Unknown tool: {name}"
             else:
-                tool_result = str(tools_by_name[name].invoke(args))
+                try:
+                    tool_result = str(tools_by_name[name].invoke(args))
+                except (ValidationError, ValueError, TypeError) as exc:
+                    tool_result = f"Tool argument error for '{name}': {exc}"
             history.append(ToolMessage(content=tool_result, tool_call_id=call_id))
 
     return f"Automated review incomplete for {ref}. Please inspect reservation {reservation_id} manually."
