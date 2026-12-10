@@ -1,6 +1,6 @@
 # Parking Chatbot — SkyPark Central
 
-An intelligent parking-reservation chatbot built with **Python 3.12**, **LangChain**, **Milvus Lite**, **SQLite**, **Microsoft Presidio**, and **FastAPI**.
+An intelligent parking-reservation chatbot built with **Python 3.12**, **LangChain**, **Milvus Lite**, **SQLite**, **Microsoft Presidio**, **FastAPI**, and a secured **MCP (Model Context Protocol)** server.
 
 ## Features
 
@@ -12,9 +12,16 @@ An intelligent parking-reservation chatbot built with **Python 3.12**, **LangCha
 - **Automated Evaluation:** `eval/evaluate.py` measures Recall@K, Precision@K, MRR, guardrail effectiveness, and latency (see [eval/report.md](eval/report.md)).
 
 ### Stage 2 — Human-in-the-Loop Admin Agent
-- **Second LangChain Agent (`admin_agent.py`):** Triggered automatically when a customer submits a reservation. Runs automated SQLite pre-checks (5% drive-up capacity reserve, overlapping plate bookings, watch list) and reads internal approval procedures (`access="internal"`), then drafts a concise **Admin Review Brief** for a human administrator.
-- **Admin Approval REST API (`admin_api.py`):** FastAPI server secured with Bearer-token authentication and interactive Swagger UI (`/docs`) where a human administrator lists pending requests and approves or rejects them.
-- **Customer-Safe Feedback Loop:** The Admin Agent receives the human decision, updates SQLite, and returns a polite customer-safe response to the customer chatbot (never exposing internal watch-list details). Customers can also check booking status anytime via `check_reservation_status`.
+- **Second LangChain Agent (`admin_agent.py`):** Runs SQLite pre-checks (5% drive-up capacity reserve, overlapping plate bookings, watch list) and reads internal approval procedures (`access="internal"`), then drafts a concise **Admin Review Brief** for a human administrator.
+- **Admin Approval REST API (`admin_api.py`):** FastAPI server secured with Bearer-token authentication and interactive Swagger UI (`/docs`).
+- **Customer-Safe Feedback Loop:** Returns polite approve/decline messages to the customer without leaking internal watch-list notes.
+
+### Stage 3 — Secured MCP Server for Approved Reservations
+- **FastAPI MCP Server (`mcp_server.py`):** Implements the **Model Context Protocol (JSON-RPC 2.0)** over HTTP (`POST /mcp` supporting `initialize`, `tools/list`, and `tools/call`) with tools `record_approved_reservation` and `list_recorded_reservations`.
+- **ANPR Log Format:** Appends each approved reservation to `data/approved_reservations.txt` in the exact format:
+  `Name | Car Number | Reservation Period | Approval Time`
+- **Security & Reliability:** Bearer-token auth (`secrets.compare_digest`), fixed server-side output path (blocks path traversal), newline/pipe validation (blocks log-line injection), `fcntl.flock` advisory file locking for concurrent writes, and idempotent deduplication.
+- **Automatic Integration:** Once the human admin approves a booking, the Admin Agent / Admin API calls `MCPReservationClient` (`mcp_client.py`) to persist the approved entry automatically.
 
 ## Setup
 
@@ -33,6 +40,7 @@ uv sync
 cat <<EOF > .env
 OPENAI_API_KEY=sk-...
 ADMIN_API_TOKEN=dev-admin-token
+MCP_API_TOKEN=dev-mcp-token
 EOF
 
 # 3. Build the Milvus Lite vector index from data/docs/
@@ -44,18 +52,21 @@ uv run parking-seed
 
 ## Usage
 
-### Running with Human-in-the-Loop Admin Approval (2 terminals)
+### Running the Full Stage 3 Pipeline (3 terminals)
 
 ```bash
-# Terminal 1: start the FastAPI Admin Approval portal
+# Terminal 1: start the secured MCP reservations recording server (port 8002)
+uv run parking-mcp-server
+
+# Terminal 2: start the FastAPI Admin Approval portal (port 8001)
 uv run parking-admin-api
 # Open http://127.0.0.1:8001/docs and authorize with Bearer token `dev-admin-token`
 
-# Terminal 2: start the customer chatbot
+# Terminal 3: start the customer chatbot
 uv run parking-chatbot
 ```
 
-When a customer confirms a reservation in Terminal 2, the Admin Agent drafts a review brief and posts it to `POST /requests`. Approve or decline it in Swagger UI (`POST /requests/{reservation_id}/decision`), and the customer chatbot immediately receives and relays the decision.
+When a customer books a space and the human admin approves it in Swagger UI, the entry is automatically appended via MCP to `data/approved_reservations.txt`.
 
 ### Tests, Lint & Evaluation
 
@@ -79,7 +90,7 @@ eval/
   evaluate.py              # Automated RAG, guardrail, and latency benchmark
   report.md                # Latest Stage 1 evaluation report
 src/parking_chatbot/
-  config.py                # Shared paths, model names, and API settings
+  config.py                # Shared paths, model names, and API/MCP settings
   vectorstore.py           # Milvus Lite + OpenAIEmbeddings factory
   ingest.py                # Markdown heading chunker + vector ingestion (`parking-ingest`)
   retrieval.py             # Access-filtered Milvus retrieval + `search_parking_docs` tool
@@ -89,6 +100,8 @@ src/parking_chatbot/
   agent.py                 # Customer chatbot LLM + tool-calling loop
   admin_agent.py           # Stage 2 Admin Agent (internal docs, pre-checks, HITL escalation)
   admin_api.py             # Stage 2 FastAPI Admin Approval REST API (`parking-admin-api`)
+  mcp_server.py            # Stage 3 Secured FastAPI MCP JSON-RPC 2.0 server (`parking-mcp-server`)
+  mcp_client.py            # Stage 3 MCP HTTP JSON-RPC 2.0 client
   cli.py                   # Terminal chat interface (`parking-chatbot`)
 tests/                     # pytest unit & integration tests (>= 2 tests per module)
 ```

@@ -27,6 +27,7 @@ from parking_chatbot.config import (
     get_admin_api_url,
 )
 from parking_chatbot.database import query_availability
+from parking_chatbot.mcp_client import MCPReservationClient, record_reservation_via_mcp
 from parking_chatbot.reservations import (
     check_watch_list,
     find_overlapping_reservations,
@@ -265,6 +266,8 @@ class EscalationResult:
     customer_message: str
     admin_brief: str
     decided_at: str | None = None
+    recorded_via_mcp: bool = False
+    mcp_entry: str | None = None
 
 
 def format_customer_decision(row: dict[str, Any]) -> str:
@@ -311,11 +314,12 @@ def escalate_reservation(
     reservation_id: int,
     llm: Runnable[LanguageModelInput, AIMessage] | None = None,
     api_client: AdminAPIClient | None = None,
+    mcp_client: MCPReservationClient | None = None,
     db_path: Path = SQLITE_DB_PATH,
     wait_timeout: float = ADMIN_POLL_TIMEOUT_SECONDS,
     poll_interval: float = ADMIN_POLL_INTERVAL_SECONDS,
 ) -> EscalationResult:
-    """Full Agent 2 handoff: draft review brief, notify human admin API, await decision."""
+    """Full Agent 2 handoff: draft brief, notify admin API, record approved via MCP."""
     ref = format_reservation_ref(reservation_id)
     brief = draft_admin_brief(reservation_id, llm=llm)
     client = api_client or AdminAPIClient()
@@ -344,6 +348,15 @@ def escalate_reservation(
             "decided_at": None,
         }
 
+    recorded_via_mcp = False
+    mcp_entry: str | None = None
+    if latest["status"] == "approved":
+        recorded_via_mcp, mcp_detail = record_reservation_via_mcp(
+            latest, client=mcp_client
+        )
+        if recorded_via_mcp:
+            mcp_entry = mcp_detail
+
     return EscalationResult(
         reservation_id=reservation_id,
         reference=ref,
@@ -351,4 +364,6 @@ def escalate_reservation(
         customer_message=format_customer_decision(latest),
         admin_brief=brief,
         decided_at=latest.get("decided_at"),
+        recorded_via_mcp=recorded_via_mcp,
+        mcp_entry=mcp_entry,
     )

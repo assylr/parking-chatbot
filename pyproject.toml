@@ -25,6 +25,7 @@ parking-chatbot = "parking_chatbot.cli:main"
 parking-ingest = "parking_chatbot.ingest:main"
 parking-seed = "parking_chatbot.database:main"
 parking-admin-api = "parking_chatbot.admin_api:main"
+parking-mcp-server = "parking_chatbot.mcp_server:main"
 
 [build-system]
 requires = ["uv_build>=0.12.13,<0.13.0"]

@@ -13,3 +13,4 @@ tech-spec.md
 
 .env
 *.db
+data/approved_reservations.txt

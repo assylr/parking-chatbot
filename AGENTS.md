@@ -43,7 +43,7 @@ Stage 2 — Human-in-the-loop
 - [x] M6 Admin agent: send reservation request, receive approve/reject
 
 Stage 3 — MCP
-- [ ] M7 MCP server appends approved bookings to a file: `Name | Car Number | Reservation Period | Approval Time`; secured against unauthorized access
+- [x] M7 MCP server appends approved bookings to a file: `Name | Car Number | Reservation Period | Approval Time`; secured against unauthorized access
 
 Stage 4 — Orchestration
 - [ ] M8 LangGraph graph (chat → admin approval → recording), integration + load tests, architecture docs
@@ -67,6 +67,7 @@ Record each architectural decision with a one-line "why".
 - **Reservation collection: Pydantic validation + `submit_reservation` tool + SQLite persistence** — enforces SkyPark booking rules (non-empty names, normalized plate, 1h–14d duration, ≤60d ahead) in code rather than relying solely on prompt compliance; stores `pending` bookings in SQLite (never Milvus) ready for Stage 2 admin approval.
 - **PII guardrails: two-stage Presidio + spaCy `en_core_web_sm` filter** — scrubs `PERSON`, `EMAIL_ADDRESS`, `PHONE_NUMBER`, and financial PII from retrieved RAG chunks before the LLM sees them (catching the planted `faq.md` leak), plus a final output safety net on contact/financial PII so customer names in reservation confirmations are preserved; replaces Presidio's default `EmailRecognizer` with an offline regex recognizer to avoid runtime `tldextract` HTTP calls.
 - **Admin HITL channel (Stage 2): FastAPI REST API + second LangChain agent (`admin_agent.py`)** — zero external bot/token setup for grading and CI, interactive Swagger UI (`/docs`) for human approve/reject, Bearer-token auth, and `TestClient` compatibility for offline integration tests; Agent 2 uses `access="internal"` docs + SQLite pre-checks (5% drive-up capacity buffer, plate overlaps, watch list) and never leaks watch-list notes to customers.
+- **MCP recording server (Stage 3): secured FastAPI JSON-RPC 2.0 MCP server (`mcp_server.py` + `mcp_client.py`)** — implements Streamable HTTP MCP (`initialize`, `tools/list`, `tools/call`) with Bearer-token auth (`secrets.compare_digest`), fixed server-side output path (no path traversal), newline/pipe sanitization (no log-line injection), `fcntl.flock` concurrency locking, and idempotent deduplication writing `Name | Car Number | Reservation Period | Approval Time`.
 
 ## Layout (planned)
 

@@ -14,6 +14,7 @@ from parking_chatbot.config import (
     SQLITE_DB_PATH,
     get_admin_api_token,
 )
+from parking_chatbot.mcp_client import MCPReservationClient, record_reservation_via_mcp
 from parking_chatbot.reservations import (
     format_reservation_ref,
     get_reservation,
@@ -67,6 +68,8 @@ def _to_response(row: dict) -> ReservationResponse:
 def create_admin_app(
     db_path: Path = SQLITE_DB_PATH,
     api_token: str | None = None,
+    mcp_client: MCPReservationClient | None = None,
+    auto_record_mcp: bool = False,
 ) -> FastAPI:
     """Create the FastAPI app for human-in-the-loop reservation approval."""
     app = FastAPI(
@@ -169,6 +172,8 @@ def create_admin_app(
             db_path=db_path,
         )
         assert updated is not None
+        if payload.decision == "approved" and (mcp_client is not None or auto_record_mcp):
+            record_reservation_via_mcp(updated, client=mcp_client)
         return _to_response(updated)
 
     return app
@@ -181,7 +186,9 @@ def main() -> None:
     print(f"Starting Admin Approval API at http://{ADMIN_API_HOST}:{ADMIN_API_PORT}")
     print(f"Interactive Swagger UI: http://{ADMIN_API_HOST}:{ADMIN_API_PORT}/docs")
     print(f"Bearer token: {token}")
-    uvicorn.run(create_admin_app(), host=ADMIN_API_HOST, port=ADMIN_API_PORT)
+    uvicorn.run(
+        create_admin_app(auto_record_mcp=True), host=ADMIN_API_HOST, port=ADMIN_API_PORT
+    )
 
 
 if __name__ == "__main__":
